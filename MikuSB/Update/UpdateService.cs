@@ -503,7 +503,8 @@ public static class UpdateService
     private static Task DownloadAsync(HttpClient client, string url, string destinationPath, int timeoutSeconds)
     {
         var fileName = Path.GetFileName(destinationPath);
-        var mirrorCount = GitHubApi.Mirrors.Count;
+        var totalSources = GitHubApi.Mirrors.Count + 1;
+        var fallbackEntered = false;
         var lastReport = 0L;
         var stopwatch = Stopwatch.StartNew();
         var failedCounter = 0;
@@ -514,6 +515,7 @@ public static class UpdateService
             DirectAttempts = 1,
             OnAttempt = (host, isMirror, index, total) =>
             {
+                totalSources = Math.Max(totalSources, total);
                 if (isMirror)
                     Logger.Info(I18NManager.Translate("Server.ServerInfo.DownloadSourceMirror",
                         (index).ToString(CultureInfo.InvariantCulture),
@@ -522,6 +524,12 @@ public static class UpdateService
                     Logger.Info(I18NManager.Translate("Server.ServerInfo.DownloadSourceDirect", host));
                 stopwatch.Restart();
                 lastReport = 0;
+            },
+            OnMirrorFallback = (source, count, attributionUrl) =>
+            {
+                fallbackEntered = true;
+                Logger.Warn(I18NManager.Translate("Server.ServerInfo.MirrorHubFallback",
+                    source, count.ToString(CultureInfo.InvariantCulture), attributionUrl));
             },
             OnProgress = (host, bytes, total) =>
             {
@@ -552,7 +560,8 @@ public static class UpdateService
             OnAttemptFailed = (host, message) =>
             {
                 failedCounter++;
-                var hasNext = failedCounter < mirrorCount + 1;
+                var hasNext = failedCounter < totalSources
+                              || (!fallbackEntered && GitHubApi.IsMirrorHubFallbackEnabled);
                 Logger.Warn(I18NManager.Translate(
                     hasNext ? "Server.ServerInfo.DownloadSourceFailed" : "Server.ServerInfo.DownloadSourceFailedAll",
                     host, message));

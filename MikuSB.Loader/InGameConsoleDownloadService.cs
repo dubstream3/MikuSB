@@ -127,7 +127,9 @@ public static class InGameConsoleDownloadService
                     isMirror
                         ? $"GUI console: trying mirror {host} ({index}/{total - 1})."
                         : $"GUI console: trying {host} (direct)."),
-                OnAttemptFailed = (host, message) => Logger.Warn($"GUI console from {host} failed: {message}")
+                OnAttemptFailed = (host, message) => Logger.Warn($"GUI console from {host} failed: {message}"),
+                OnMirrorFallback = (source, count, attributionUrl) =>
+                    Logger.Warn($"GUI console: built-in mirrors did not meet requirements; switching to {count} {source} node(s) ({attributionUrl}).")
             }, client, overall.Token).GetAwaiter().GetResult();
             ExtractArchive(archivePath, stagingDirectory);
             InstallFiles(stagingDirectory, installDirectory, loaderPath);

@@ -160,6 +160,12 @@ public sealed class GitHubDownloadOptions
 
     /// <summary>(host, isMirror) once a source delivered the whole file.</summary>
     public Action<string, bool>? OnSucceeded { get; init; }
+
+    /// <summary>
+    ///     (sourceName, nodeCount, attributionUrl) when built-in mirrors are exhausted or below the speed
+    ///     floor and the download switches to dynamic fallback nodes (e.g. MirrorHub).
+    /// </summary>
+    public Action<string, int, string>? OnMirrorFallback { get; init; }
 }
 
 /// <summary>
@@ -169,9 +175,18 @@ public sealed class GitHubDownloadOptions
 /// </summary>
 public static class GitHubApi
 {
+    public const string MirrorHubName = "MirrorHub";
+    public const string MirrorHubAttributionUrl = "https://github.com/mihsian77/MirrorHub";
+
     private static readonly Logger Logger = new("GitHub");
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     private static readonly Lazy<string[]> LazyMirrors = new(ResolveMirrors);
+    private static readonly SemaphoreSlim MirrorHubGate = new(1, 1);
+    private static readonly TimeSpan MirrorHubSuccessCacheTtl = TimeSpan.FromMinutes(20);
+    private static readonly TimeSpan MirrorHubFailureCacheTtl = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan MirrorHubAttemptTimeout = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan MirrorHubOverallTimeout = TimeSpan.FromSeconds(25);
+    private static MirrorHubCacheEntry? _mirrorHubCache;
 
     /// <summary>
     ///     Reverse proxies that serve <c>https://&lt;mirror&gt;/https://github.com/...</c> verbatim.
@@ -179,6 +194,25 @@ public static class GitHubApi
     ///     <c>MIKUSB_RESOURCE_MIRRORS</c> name still works so existing deployments keep their list.
     /// </summary>
     public static IReadOnlyList<string> Mirrors => LazyMirrors.Value;
+
+    /// <summary>
+    ///     Whether dynamic MirrorHub fallback is enabled after the built-in mirrors fail or miss the
+    ///     speed floor. Enabled by default; disable with <c>MIKUSB_MIRRORHUB_ENABLED=0</c>.
+    /// </summary>
+    public static bool IsMirrorHubFallbackEnabled
+    {
+        get
+        {
+            var raw = Environment.GetEnvironmentVariable("MIKUSB_MIRRORHUB_ENABLED")?.Trim();
+            if (string.IsNullOrEmpty(raw))
+                return true;
+
+            return !raw.Equals("0", StringComparison.OrdinalIgnoreCase)
+                   && !raw.Equals("false", StringComparison.OrdinalIgnoreCase)
+                   && !raw.Equals("no", StringComparison.OrdinalIgnoreCase)
+                   && !raw.Equals("off", StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     /// <summary>
     ///     api.github.com, unchanged. The release lookup is only a fallback for repositories we do not
@@ -231,39 +265,59 @@ public static class GitHubApi
         var refusals = 0;
         var lastRefusal = "";
 
-        foreach (var candidate in Candidates(apiUrl))
+        async Task<GitHubRelease?> TryCandidatesAsync(IEnumerable<string> urls)
         {
-            var host = new Uri(candidate).Host;
-            try
+            foreach (var candidate in urls)
             {
-                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeoutCts.CancelAfter(timeout);
-                using var response = await client.GetAsync(candidate, timeoutCts.Token);
-
-                if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized
-                    or HttpStatusCode.Forbidden)
+                var host = new Uri(candidate).Host;
+                try
                 {
-                    // This host's answer says nothing about the next one: try it before giving up.
-                    refusals++;
-                    lastRefusal = $"{host} {response.StatusCode}";
-                    onUnavailable?.Invoke(host, response.StatusCode.ToString());
-                    continue;
-                }
+                    using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    timeoutCts.CancelAfter(timeout);
+                    using var response = await client.GetAsync(candidate, timeoutCts.Token);
 
-                response.EnsureSuccessStatusCode();
-                await using var stream = await response.Content.ReadAsStreamAsync(timeoutCts.Token);
-                var release = await JsonSerializer.DeserializeAsync<GitHubRelease>(stream, JsonOptions, timeoutCts.Token);
-                if (release != null)
-                    return release;
+                    if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized
+                        or HttpStatusCode.Forbidden)
+                    {
+                        // This host's answer says nothing about the next one: try it before giving up.
+                        refusals++;
+                        lastRefusal = $"{host} {response.StatusCode}";
+                        onUnavailable?.Invoke(host, response.StatusCode.ToString());
+                        continue;
+                    }
+
+                    response.EnsureSuccessStatusCode();
+                    await using var stream = await response.Content.ReadAsStreamAsync(timeoutCts.Token);
+                    var release = await JsonSerializer.DeserializeAsync<GitHubRelease>(stream, JsonOptions, timeoutCts.Token);
+                    if (release != null)
+                        return release;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    onSourceFailed?.Invoke(host, ex.Message);
+                }
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                onSourceFailed?.Invoke(host, ex.Message);
-            }
+
+            return null;
+        }
+
+        var found = await TryCandidatesAsync(Candidates(apiUrl));
+        if (found != null)
+            return found;
+
+        var fallbackMirrors = await ResolveFallbackMirrorsAsync(apiUrl, client, cancellationToken);
+        if (fallbackMirrors.Count > 0)
+        {
+            Logger.Warn(
+                $"Built-in mirrors could not query {owner}/{repository}'s latest release; "
+                + $"trying {fallbackMirrors.Count} dynamic node(s) from {MirrorHubName} ({MirrorHubAttributionUrl}).");
+            found = await TryCandidatesAsync(fallbackMirrors.Select(mirror => mirror + apiUrl));
+            if (found != null)
+                return found;
         }
 
         if (refusals > 0)
@@ -276,7 +330,8 @@ public static class GitHubApi
 
     /// <summary>
     ///     Downloads <paramref name="url" /> to <paramref name="destinationPath" />, walking the direct
-    ///     source and then the mirrors. Each source gets <see cref="GitHubDownloadOptions.TimeoutSeconds" />
+    ///     source, the built-in mirrors, and (when none meet the speed/availability bar) the dynamic
+    ///     MirrorHub node pool. Each source gets <see cref="GitHubDownloadOptions.TimeoutSeconds" />
     ///     overall and has to move <see cref="GitHubDownloadOptions.WindowBytes" /> inside every
     ///     <see cref="GitHubDownloadOptions.WindowSeconds" /> window, which also catches a connection that
     ///     answers the handshake and then goes silent.
@@ -321,9 +376,49 @@ public static class GitHubApi
                 }
             }
 
+            // Phase 2: every built-in source failed or fell short of the speed floor. Pull the dynamic
+            // MirrorHub node list (trying direct Pages/Raw and then the built-in mirrors for the small
+            // JSON feed) and walk the unseen compatible nodes under the same watchdog before giving up
+            // on speed and entering SlowSourceFallback.
+            var fallbackMirrors = await ResolveFallbackMirrorsAsync(url, client, cancellationToken);
+            if (fallbackMirrors.Count > 0)
+            {
+                Logger.Warn(
+                    $"Built-in GitHub mirrors did not meet requirements; switching to {fallbackMirrors.Count} "
+                    + $"dynamic node(s) from {MirrorHubName} ({MirrorHubAttributionUrl}).");
+                options.OnMirrorFallback?.Invoke(MirrorHubName, fallbackMirrors.Count, MirrorHubAttributionUrl);
+
+                var totalCount = candidates.Count + fallbackMirrors.Count;
+                for (var i = 0; i < fallbackMirrors.Count; i++)
+                {
+                    var candidate = fallbackMirrors[i] + url;
+                    var index = candidates.Count + i;
+                    var probe = new SourceProbe(candidate, isMirror: true);
+                    probes.Add(probe);
+                    options.OnAttempt?.Invoke(probe.Host, true, index, totalCount);
+
+                    try
+                    {
+                        await DownloadOnceAsync(client, candidate, destinationPath, options, probe, cancellationToken);
+                        options.OnSucceeded?.Invoke(probe.Host, true);
+                        return;
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        lastError = ex;
+                        options.OnAttemptFailed?.Invoke(probe.Host, ex.Message);
+                    }
+                }
+            }
+
             // Every source failed the speed floor or the connection outright. Rather than telling the
-            // user "no update today", retry the source that completed the largest share: a mirror that
-            // crawls still finishes, and the caller can say why it is slow.
+            // user "no update today", retry the source that completed the largest share across both the
+            // built-in list and any dynamic MirrorHub nodes: a mirror that crawls still finishes, and
+            // the caller can say why it is slow.
             if (options.SlowSourceFallback)
             {
                 var best = probes
@@ -369,8 +464,9 @@ public static class GitHubApi
     }
 
     /// <summary>
-    ///     Fetches a small text file (version.txt) through the mirror list. No temp file and no progress
-    ///     plumbing: a version string is a few bytes, so this walks the candidates until one answers.
+    ///     Fetches a small text file (version.txt) through the mirror list, falling back to MirrorHub
+    ///     when every built-in source fails. No temp file and no progress plumbing: a version string is
+    ///     a few bytes, so this walks the candidates until one answers.
     ///
     ///     Dropped sources are collected, not logged one by one: on a restricted network the direct URL is
     ///     expected to fail and the first mirror to answer, and a "could not fetch ... SSL connection could
@@ -392,38 +488,61 @@ public static class GitHubApi
         try
         {
             var timeout = TimeSpan.FromSeconds(Math.Max(1, options.TimeoutSeconds));
-            foreach (var candidate in Candidates(url, options.DirectAttempts))
+
+            async Task<string?> TryCandidatesAsync(IEnumerable<string> urls)
             {
-                var host = new Uri(candidate).Host;
-                try
+                foreach (var candidate in urls)
                 {
-                    using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                    timeoutCts.CancelAfter(timeout);
-                    using var response = await client.GetAsync(candidate, HttpCompletionOption.ResponseContentRead,
-                        timeoutCts.Token);
-                    if (!response.IsSuccessStatusCode)
-                        throw new GitHubDownloadException(GitHubDownloadFailure.Http, host,
-                            $"{host} answered {(int)response.StatusCode} {response.StatusCode}.");
+                    var host = new Uri(candidate).Host;
+                    try
+                    {
+                        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                        timeoutCts.CancelAfter(timeout);
+                        using var response = await client.GetAsync(candidate, HttpCompletionOption.ResponseContentRead,
+                            timeoutCts.Token);
+                        if (!response.IsSuccessStatusCode)
+                            throw new GitHubDownloadException(GitHubDownloadFailure.Http, host,
+                                $"{host} answered {(int)response.StatusCode} {response.StatusCode}.");
 
-                    var text = await response.Content.ReadAsStringAsync(timeoutCts.Token);
-                    if (string.IsNullOrWhiteSpace(text))
-                        throw new GitHubDownloadException(GitHubDownloadFailure.Empty, host, $"{host} returned an empty file.");
+                        var text = await response.Content.ReadAsStringAsync(timeoutCts.Token);
+                        if (string.IsNullOrWhiteSpace(text))
+                            throw new GitHubDownloadException(GitHubDownloadFailure.Empty, host, $"{host} returned an empty file.");
 
-                    options.OnSucceeded?.Invoke(host, true);
-                    if (failures.Count > 0)
-                        Logger.Debug($"Read {host}{UrlPath(url)} through a fallback source " +
-                                     $"({failures.Count} source(s) unreachable).");
+                        options.OnSucceeded?.Invoke(host, true);
+                        if (failures.Count > 0)
+                            Logger.Debug($"Read {host}{UrlPath(url)} through a fallback source " +
+                                         $"({failures.Count} source(s) unreachable).");
+                        return text;
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        failures.Add($"{host}: {ex.Message}");
+                        options.OnAttemptFailed?.Invoke(host, ex.Message);
+                    }
+                }
+
+                return null;
+            }
+
+            var text = await TryCandidatesAsync(Candidates(url, options.DirectAttempts));
+            if (text != null)
+                return text;
+
+            var fallbackMirrors = await ResolveFallbackMirrorsAsync(url, client, cancellationToken);
+            if (fallbackMirrors.Count > 0)
+            {
+                Logger.Debug(
+                    $"Built-in mirrors could not serve{UrlPath(url)}; trying {fallbackMirrors.Count} "
+                    + $"dynamic node(s) from {MirrorHubName} ({MirrorHubAttributionUrl}).");
+                options.OnMirrorFallback?.Invoke(MirrorHubName, fallbackMirrors.Count, MirrorHubAttributionUrl);
+
+                text = await TryCandidatesAsync(fallbackMirrors.Select(mirror => mirror + url));
+                if (text != null)
                     return text;
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    failures.Add($"{host}: {ex.Message}");
-                    options.OnAttemptFailed?.Invoke(host, ex.Message);
-                }
             }
 
             if (failures.Count > 0)
@@ -632,6 +751,350 @@ public static class GitHubApi
         public void Add(int count) => Interlocked.Add(ref _bytes, count);
     }
 
+    /// <summary>
+    ///     Clears the in-memory MirrorHub node cache so the next fallback re-fetches active-nodes.json.
+    /// </summary>
+    public static void ResetMirrorHubCache()
+    {
+        Volatile.Write(ref _mirrorHubCache, null);
+    }
+
+    /// <summary>
+    ///     Parses a MirrorHub <c>active-nodes.json</c> payload into normalized <c>https://&lt;domain&gt;/</c>
+    ///     mirror prefixes, keeping only verified <c>universal_proxy</c> nodes matching
+    ///     <paramref name="requiredCapability" /> and excluding any mirrors already present in
+    ///     <paramref name="excludeMirrors" />.
+    /// </summary>
+    public static IReadOnlyList<string> ParseMirrorHubNodes(
+        string json,
+        string? requiredCapability = null,
+        IEnumerable<string>? excludeMirrors = null)
+    {
+        var nodes = ParseMirrorHubFeed(json);
+        return nodes is { Count: > 0 }
+            ? FilterMirrorHubNodes(nodes, requiredCapability, excludeMirrors ?? [])
+            : [];
+    }
+
+    private static async Task<IReadOnlyList<string>> ResolveFallbackMirrorsAsync(
+        string targetUrl,
+        HttpClient client,
+        CancellationToken cancellationToken)
+    {
+        if (!IsMirrorHubFallbackEnabled)
+            return [];
+
+        var nodes = await GetMirrorHubNodesAsync(client, cancellationToken);
+        if (nodes.Count == 0)
+            return [];
+
+        var capability = InferRequiredCapability(targetUrl);
+        return FilterMirrorHubNodes(nodes, capability, Mirrors);
+    }
+
+    private static async Task<IReadOnlyList<MirrorHubNode>> GetMirrorHubNodesAsync(
+        HttpClient client,
+        CancellationToken cancellationToken)
+    {
+        var cached = Volatile.Read(ref _mirrorHubCache);
+        if (IsCacheFresh(cached))
+            return cached!.Nodes;
+
+        await MirrorHubGate.WaitAsync(cancellationToken);
+        try
+        {
+            cached = Volatile.Read(ref _mirrorHubCache);
+            if (IsCacheFresh(cached))
+                return cached!.Nodes;
+
+            var feedUrls = ResolveMirrorHubFeedUrls();
+            if (feedUrls.Length == 0)
+                return [];
+
+            using var overallCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            overallCts.CancelAfter(MirrorHubOverallTimeout);
+
+            var deadMirrors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var attempts = 0;
+            var lastError = "";
+
+            foreach (var step in BuildMirrorHubFeedSteps(feedUrls, Mirrors))
+            {
+                if (overallCts.IsCancellationRequested)
+                    break;
+
+                if (step.MirrorPrefix != null && deadMirrors.Contains(step.MirrorPrefix))
+                    continue;
+
+                attempts++;
+                var (nodes, transportFailure, error) = await TryFetchMirrorHubFeedAsync(
+                    client, step.CandidateUrl, overallCts.Token, cancellationToken);
+
+                if (nodes is { Count: > 0 })
+                {
+                    var via = step.MirrorPrefix == null
+                        ? $"{new Uri(step.CandidateUrl).Host} (direct)"
+                        : $"{new Uri(step.MirrorPrefix).Host} -> {new Uri(step.FeedUrl).Host}";
+                    Logger.Info(
+                        $"Loaded {nodes.Count} verified node(s) from {MirrorHubName} via {via} "
+                        + $"({MirrorHubAttributionUrl}).");
+                    Volatile.Write(ref _mirrorHubCache, new MirrorHubCacheEntry(nodes, Environment.TickCount64, true));
+                    return nodes;
+                }
+
+                if (transportFailure && step.MirrorPrefix != null)
+                    deadMirrors.Add(step.MirrorPrefix);
+
+                if (!string.IsNullOrEmpty(error))
+                    lastError = error;
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+                cancellationToken.ThrowIfCancellationRequested();
+
+            Logger.Warn(
+                $"Could not fetch {MirrorHubName} active-nodes.json after {attempts} attempt(s)"
+                + (string.IsNullOrEmpty(lastError) ? "." : $" (last: {lastError})."));
+            Volatile.Write(ref _mirrorHubCache, new MirrorHubCacheEntry([], Environment.TickCount64, false));
+            return [];
+        }
+        finally
+        {
+            MirrorHubGate.Release();
+        }
+    }
+
+    private static bool IsCacheFresh(MirrorHubCacheEntry? entry)
+    {
+        if (entry is null)
+            return false;
+
+        var ttl = entry.Succeeded ? MirrorHubSuccessCacheTtl : MirrorHubFailureCacheTtl;
+        var ageMs = Environment.TickCount64 - entry.FetchedTicks;
+        return ageMs >= 0 && ageMs < (long)ttl.TotalMilliseconds;
+    }
+
+    /// <summary>
+    ///     Orders MirrorHub feed attempts:
+    ///     1) Direct feed URLs (GitHub Pages first, then raw.githubusercontent.com);
+    ///     2) Built-in mirrors proxying GitHub-hosted feed URLs (raw.githubusercontent.com / github.com),
+    ///        which gh-proxy style mirrors reliably serve even when they were too slow for large zips;
+    ///     3) Built-in mirrors proxying remaining feed URLs (e.g. github.io) for custom generic proxies.
+    /// </summary>
+    private static IEnumerable<MirrorHubFeedStep> BuildMirrorHubFeedSteps(
+        IReadOnlyList<string> feedUrls,
+        IReadOnlyList<string> mirrors)
+    {
+        foreach (var feedUrl in feedUrls)
+            yield return new MirrorHubFeedStep(feedUrl, feedUrl, null);
+
+        var githubFeeds = feedUrls.Where(IsGitHubProxyFriendlyFeedUrl).ToArray();
+        var otherFeeds = feedUrls.Where(url => !IsGitHubProxyFriendlyFeedUrl(url)).ToArray();
+
+        foreach (var feedUrl in githubFeeds)
+        {
+            foreach (var mirror in mirrors)
+                yield return new MirrorHubFeedStep(mirror + feedUrl, feedUrl, mirror);
+        }
+
+        foreach (var feedUrl in otherFeeds)
+        {
+            foreach (var mirror in mirrors)
+                yield return new MirrorHubFeedStep(mirror + feedUrl, feedUrl, mirror);
+        }
+    }
+
+    private static bool IsGitHubProxyFriendlyFeedUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            return false;
+
+        return uri.Host.Equals("raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+               || uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task<(List<MirrorHubNode>? Nodes, bool TransportFailure, string Error)> TryFetchMirrorHubFeedAsync(
+        HttpClient client,
+        string candidateUrl,
+        CancellationToken overallToken,
+        CancellationToken callerToken)
+    {
+        var host = Uri.TryCreate(candidateUrl, UriKind.Absolute, out var uri) ? uri.Host : candidateUrl;
+        try
+        {
+            using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(overallToken);
+            attemptCts.CancelAfter(MirrorHubAttemptTimeout);
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, candidateUrl);
+            request.Headers.Accept.Clear();
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead, attemptCts.Token);
+            if (!response.IsSuccessStatusCode)
+                return (null, false, $"{host} HTTP {(int)response.StatusCode}");
+
+            var body = await response.Content.ReadAsStringAsync(attemptCts.Token);
+            var nodes = ParseMirrorHubFeed(body);
+            if (nodes is not { Count: > 0 })
+                return (null, false, $"{host} returned invalid or empty MirrorHub JSON");
+
+            return (nodes, false, "");
+        }
+        catch (OperationCanceledException) when (callerToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return (null, true, $"{host} timed out");
+        }
+        catch (Exception ex)
+        {
+            return (null, true, $"{host}: {ex.Message}");
+        }
+    }
+
+    private static List<MirrorHubNode>? ParseMirrorHubFeed(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+
+        try
+        {
+            var feed = JsonSerializer.Deserialize<MirrorHubFeed>(json, JsonOptions);
+            if (feed?.Nodes is not { Count: > 0 })
+                return null;
+
+            return feed.Nodes
+                .Where(node => node is { Verified: true }
+                               && !string.IsNullOrWhiteSpace(node.Domain)
+                               && string.Equals(node.Category, "universal_proxy", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static List<string> FilterMirrorHubNodes(
+        IReadOnlyList<MirrorHubNode> nodes,
+        string? requiredCapability,
+        IEnumerable<string> excludeMirrors)
+    {
+        var excludedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var existing in excludeMirrors)
+        {
+            if (Uri.TryCreate(existing, UriKind.Absolute, out var existingUri) && !string.IsNullOrWhiteSpace(existingUri.Host))
+                excludedHosts.Add(existingUri.Host);
+        }
+
+        var result = new List<string>(nodes.Count);
+        var seenHosts = new HashSet<string>(excludedHosts, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var node in nodes)
+        {
+            if (!node.Verified || !string.Equals(node.Category, "universal_proxy", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (requiredCapability != null && node.Capabilities is { Count: > 0 }
+                && !node.Capabilities.Any(cap => string.Equals(cap, requiredCapability, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            var prefix = NormalizeMirrorDomain(node.Domain);
+            if (prefix == null)
+                continue;
+
+            var host = new Uri(prefix).Host;
+            if (!seenHosts.Add(host))
+                continue;
+
+            result.Add(prefix);
+        }
+
+        return result;
+    }
+
+    private static string? NormalizeMirrorDomain(string? rawDomain)
+    {
+        if (string.IsNullOrWhiteSpace(rawDomain))
+            return null;
+
+        var domain = rawDomain.Trim().TrimEnd('/');
+        if (domain.Length == 0
+            || domain.Contains("://", StringComparison.Ordinal)
+            || domain.IndexOfAny(['/', '?', '#', '@', ' ', '\t', '\r', '\n']) >= 0)
+            return null;
+
+        var prefix = $"https://{domain}/";
+        if (!Uri.TryCreate(prefix, UriKind.Absolute, out var uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(uri.Host))
+            return null;
+
+        return prefix;
+    }
+
+    private static string? InferRequiredCapability(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            return null;
+
+        if (uri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase))
+            return "api";
+
+        if (uri.Host.Equals("raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase))
+            return "raw";
+
+        if (uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            var path = uri.AbsolutePath;
+            if (path.Contains("/releases/", StringComparison.OrdinalIgnoreCase)
+                || path.Contains("/archive/", StringComparison.OrdinalIgnoreCase))
+                return "release";
+
+            if (path.Contains("/raw/", StringComparison.OrdinalIgnoreCase))
+                return "raw";
+        }
+
+        return null;
+    }
+
+    private static string[] ResolveMirrorHubFeedUrls()
+    {
+        var configured = Environment.GetEnvironmentVariable("MIKUSB_MIRRORHUB_URLS");
+        var urls = configured?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return urls is { Length: > 0 } ? urls : DefaultMirrorHubFeedUrls;
+    }
+
+    private sealed record MirrorHubCacheEntry(IReadOnlyList<MirrorHubNode> Nodes, long FetchedTicks, bool Succeeded);
+
+    private readonly record struct MirrorHubFeedStep(string CandidateUrl, string FeedUrl, string? MirrorPrefix);
+
+    private sealed class MirrorHubFeed
+    {
+        [JsonPropertyName("source")]
+        public string? Source { get; set; }
+
+        [JsonPropertyName("nodes")]
+        public List<MirrorHubNode>? Nodes { get; set; }
+    }
+
+    private sealed class MirrorHubNode
+    {
+        [JsonPropertyName("domain")]
+        public string? Domain { get; set; }
+
+        [JsonPropertyName("category")]
+        public string? Category { get; set; }
+
+        [JsonPropertyName("capabilities")]
+        public List<string>? Capabilities { get; set; }
+
+        [JsonPropertyName("verified")]
+        public bool Verified { get; set; }
+    }
+
     private static string[] ResolveMirrors()
     {
         var configured = Environment.GetEnvironmentVariable("MIKUSB_GITHUB_MIRRORS")
@@ -644,6 +1107,12 @@ public static class GitHubApi
         Logger.Debug($"GitHub mirrors: {resolved.Length}");
         return resolved;
     }
+
+    private static readonly string[] DefaultMirrorHubFeedUrls =
+    [
+        "https://mihsian77.github.io/MirrorHub/active-nodes.json",
+        "https://raw.githubusercontent.com/mihsian77/MirrorHub/refs/heads/main/active-nodes.json"
+    ];
 
     /// <summary>
     ///     Probed from the maintainer's machine on 2026-10-24 through a direct connection: each entry

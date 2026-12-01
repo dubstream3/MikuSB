@@ -173,6 +173,11 @@ public static class ModOnlineDownloadService
                     },
                     OnAttemptFailed = (host, reason) =>
                         Logger.Warn($"[mods] download {entry.Id} ({assetName}) from {host} failed: {reason}"),
+                    OnMirrorFallback = (source, count, attributionUrl) =>
+                    {
+                        Logger.Warn($"[mods] built-in mirrors did not meet requirements; switching to {count} {source} node(s) ({attributionUrl}).");
+                        UpdateStatus("downloading", entry.Id, $"{prefix}Switching to {source} fallback nodes ({count}, {attributionUrl})...", source, true, 0, 0, fileIndex, totalFiles, assetName);
+                    },
                     OnSucceeded = (host, isMirror) =>
                         Logger.Info($"[mods] downloaded {assetName} via {(isMirror ? "mirror " : "")}{host}")
                 };

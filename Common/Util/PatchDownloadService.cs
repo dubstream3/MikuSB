@@ -65,6 +65,8 @@ public static class PatchDownloadService
                     ? $"Patch DLL ({channel}): trying mirror {host} ({index}/{total - 1})."
                     : $"Patch DLL ({channel}): trying {host} (direct)."),
             OnAttemptFailed = (host, message) => Logger.Warn($"Patch DLL ({channel}) from {host} failed: {message}"),
+            OnMirrorFallback = (source, count, attributionUrl) =>
+                Logger.Warn($"Patch DLL ({channel}): built-in mirrors did not meet requirements; switching to {count} {source} node(s) ({attributionUrl})."),
             OnSucceeded = (host, isMirror) => Logger.Info(isMirror
                 ? $"Patch DLL ({channel}) downloaded through mirror {host}."
                 : $"Patch DLL ({channel}) downloaded from {host}.")
