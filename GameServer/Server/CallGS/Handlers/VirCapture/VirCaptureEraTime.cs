@@ -31,6 +31,13 @@ internal static class VirCaptureEraTime
         if (start == null || end == null)
             return false;
 
+        if (IsEraPinned)
+        {
+            var eraEnd = DlcRuntimeOverrides.ActivationEraEnd();
+            if (eraEnd > 0 && DlcRuntimeOverrides.ToUnixSeconds(start) >= eraEnd)
+                return false;
+        }
+
         var now = Now;
         if (start > now)
             return false;
@@ -58,6 +65,13 @@ internal static class VirCaptureEraTime
         var start = Parse(startRaw);
         if (start == null)
             return false;
+
+        if (IsEraPinned)
+        {
+            var eraEnd = DlcRuntimeOverrides.ActivationEraEnd();
+            if (eraEnd > 0 && DlcRuntimeOverrides.ToUnixSeconds(start) >= eraEnd)
+                return false;
+        }
 
         var now = Now;
         if (start > now)

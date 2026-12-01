@@ -145,6 +145,16 @@ public class Startup
 
             await next();
         });
+        app.Use(async (context, next) =>
+        {
+            if (WebFileService.Handles(context.Request.Path.Value ?? ""))
+            {
+                await WebFileService.HandleAsync(context);
+                return;
+            }
+
+            await next();
+        });
         app.UseRouting();
         app.UseCors("AllowAll");
         app.UseAuthorization();

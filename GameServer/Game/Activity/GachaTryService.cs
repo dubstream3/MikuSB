@@ -80,11 +80,17 @@ public static class GachaTryService
     /// <summary>
     /// Every try act of the activated era: the activities.txt rows of class "gacha_try" that sit in one
     /// of the pinned DLC's TryID groups and whose window belongs to that era (start at or after the
-    /// activation floor, window not historical). The try page shows one entry per live row of those
-    /// groups (UMG/Activitytry/umg_activitytrydlc.lua:150-169 keeps every Activity.IsOpen row of
-    /// Activity.GetCaseByGroup(group)), so the whole 38 row roster of DLC 35 has to be live, not just
-    /// the single act <see cref="SelectActId"/> reports. Later eras' try acts are skipped on purpose, so
-    /// a pinned DLC only ever opens its own roster.
+    /// activation floor, window not historical).
+    ///
+    /// MEASURED 2026-11-30 - this list is NOT the try page's roster and must not be used as one. The
+    /// shipped server table (Resources/activity/activities.json, Android 3.6.0.199 vintage) dates the
+    /// 561..575 / 576..598 rows to 2026-04-02..04-09, a rerun after DLC 35's era end, so only act 580
+    /// (20260129..20260311) survives the era gate here - which is why the page showed a single entry.
+    /// The PC client's own activities.txt still carries the era windows (20260129..20260312) for those
+    /// rows. The visible roster is therefore resolved on the client from its GroupId column:
+    /// DlcClientPatches.GachaTryWindows stamps every gacha_try row whose nGroupId is one of
+    /// SelectTryGroupIds() (DLC 35: 37 extra rows; rows 605..612 sit in groups 605/609 and stay shut).
+    /// What this list still feeds is the (50, actId * 10) pre-stamp and the SelectActId fallback.
     /// </summary>
     public static List<uint> SelectEraActIds()
     {
@@ -101,7 +107,11 @@ public static class GachaTryService
             if (!string.Equals(conf.Class, TryClass, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            if (groups.Count > 0 && !groups.Contains(DlcRuntimeOverrides.ReadUint(conf.GroupId)))
+            // dlc_activities.TryID mixes two shapes: DLC 35 lists the try group ids (561/576)
+            // while DLC 1 lists the activity ids themselves ([18, 25], whose GroupId is 12), so a
+            // row is in the roster when either its group or its own act id was listed.
+            var groupId = DlcRuntimeOverrides.ReadUint(conf.GroupId);
+            if (groups.Count > 0 && !groups.Contains(groupId) && !groups.Contains(act.ActId))
                 continue;
 
             // Half-open membership: a row that starts at/after the era stop, or that closed at/before

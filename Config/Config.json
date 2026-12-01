@@ -20,7 +20,8 @@
     "DatabasePath": "Config/Database",
     "HandbookPath": "Config/Handbook",
     "LogPath": "Config/Logs",
-    "DataPath": "Config/Data"
+    "DataPath": "Config/Data",
+    "ModPath": "mod"
   },
   "ServerOption": {
     "Language": "EN",
@@ -44,6 +45,7 @@
     "DebugDetailMessage": false,
     "DebugNoHandlerPacket": false,
     "PinDlcActivityId": 35,
+    "ServeRetiredDlcEras": false,
     "PinLoginIdentity": "",
     "LanGuestLoginIdentity": "",
     "PerIdentityAccount": true,

@@ -1413,6 +1413,707 @@ public static class DlcClientPatches
         return s, e
         end
         end
+        local function dstampRow(t)
+        if type(t) ~= [[table]] then return end
+        -- Rows parked by a previous era carry a window at least a year past the served one, so the
+        -- already-ended test no longer holds and a stale flag can not be trusted (the loader may rebuild
+        -- the row). Detect a parked row by distance instead: anything beyond 300 days is park residue.
+        local dl = 0
+        if type(t.nEndTime) == [[number]] then dl = t.nEndTime - wE
+        elseif type(t.CloseTime) == [[number]] then dl = t.CloseTime - wE end
+        local parked = math.max(dl, 25920000) == dl
+        local relive = lwOver(t.nEndTime) or lwOver(t.CloseTime) or parked
+        if type(t.nBeginTime) == [[number]] and relive then t.nBeginTime = wS t.nEndTime = wE t.bMikuPark = nil end
+        if type(t.nStartTime) == [[number]] and relive then t.nStartTime = wS t.nEndTime = wE t.bMikuPark = nil end
+        if type(t.OpenTime) == [[number]] and relive then t.OpenTime = wS t.CloseTime = wE t.bMikuPark = nil end
+        if type(t.nAwardTime) == [[number]] and (relive or lwOver(t.nAwardTime)) then t.nAwardTime = wE t.bMikuPark = nil end
+        end
+        local function dstampPick(tb, id)
+        if type(tb) ~= [[table]] or not id or type(tb[id]) ~= [[table]] then return end
+        dstampRow(tb[id])
+        end
+        -- Stamping gives the served era a live window, but the row stamped for the *previous* era keeps
+        -- its live window too, and GlobalTimeWindows makes even an expired window look open to IsInTime.
+        -- DarkZone.GetTimeConf (:475), DarkZone.GetLocalConfig (:522), OnlineBoss.GetCurConfig (:161)
+        -- and Repression_Chapter.GetOpenVersion (:104) all pick between live rows by loop order.
+        -- Pin each accessor to nMikuEraRow and stamp only the row owned by the served era.
+        local function dstamp(era)
+        if type(era) ~= [[number]] or era == 0 then return end
+        if DarkZone then DarkZone.nMikuEraRow = nil end
+        if OnlineBoss then OnlineBoss.nMikuEraRow = nil end
+        if Repression_Chapter then Repression_Chapter.nMikuEraRow = nil end
+        -- OnlineBoss row per era: DLC 3..11 uses era - 2 (rows 1..9), DLC 23 uses row 10 (umg_dlc12_main).
+        if math.max(era, 3) == era and math.max(era, 11) == 11 then
+        dstampPick(OnlineBoss and OnlineBoss.tbTimeList, era - 2)
+        if OnlineBoss then OnlineBoss.nMikuEraRow = era - 2 end
+        elseif era == 23 then
+        dstampPick(OnlineBoss and OnlineBoss.tbTimeList, 10)
+        if OnlineBoss then OnlineBoss.nMikuEraRow = 10 end
+        end
+        -- Repression row per era: DLC 2 uses 1, DLC 4 uses 2, DLC 6 uses 3, DLC 8 uses 4.
+        local repRow = nil
+        if era == 2 then repRow = 1
+        elseif era == 4 then repRow = 2
+        elseif era == 6 then repRow = 3
+        elseif era == 8 then repRow = 4 end
+        if repRow then
+        dstampPick(Repression_Chapter and Repression_Chapter.tbActivity, repRow)
+        if Repression_Chapter then Repression_Chapter.nMikuEraRow = repRow end
+        end
+        if era == 2 then
+        dstampPick(DarkZone and DarkZone.tbTimeConf, 1)
+        if DarkZone then
+        DarkZone.nMikuEraRow = 1
+        if type(DarkZone.tbTimeConf) == [[table]] and type(DarkZone.tbTimeConf[1]) == [[table]] then
+        DarkZone.tbTimeConf[1].tbLevel = { 11 }
+        end
+        if type(DarkZone.tbCache) == [[table]] and DarkZone.tbCache.nLevelID == 12 then
+        DarkZone.tbCache.nLevelID = 11
+        end
+        if type(DarkZone.tbLevelTimeConf) == [[table]] then
+        dstampPick(DarkZone.tbLevelTimeConf[11], 1)
+        end
+        end
+        if DarkZoneConfig then
+        DarkZoneConfig.tbConfig = DarkZoneConfig.tbConfig or {}
+        if not DarkZoneConfig.tbMapDef then
+        pcall(function() DarkZoneConfig:LoadPointTypeDefine() end)
+        pcall(function() DarkZoneConfig:LoadInterationDefine() end)
+        pcall(function() DarkZoneConfig:LoadMapDef() end)
+        end
+        if not DarkZoneConfig.tbConfig[ [[owlevel_01]] ] then
+        pcall(function() DarkZoneConfig.tbConfig[ [[owlevel_01]] ] = DarkZoneConfig:LoadWorldData([[owlevel_01]]) end)
+        end
+        end
+        elseif era == 3 then
+        dstampPick(DarkZone and DarkZone.tbTimeConf, 2)
+        if DarkZone then
+        DarkZone.nMikuEraRow = 2
+        if type(DarkZone.tbLevelTimeConf) == [[table]] then
+        dstampPick(DarkZone.tbLevelTimeConf[35], 1)
+        end
+        end
+        if DarkZoneConfig then
+        DarkZoneConfig.tbConfig = DarkZoneConfig.tbConfig or {}
+        if not DarkZoneConfig.tbMapDef then
+        pcall(function() DarkZoneConfig:LoadPointTypeDefine() end)
+        pcall(function() DarkZoneConfig:LoadInterationDefine() end)
+        pcall(function() DarkZoneConfig:LoadMapDef() end)
+        end
+        if not DarkZoneConfig.tbConfig[ [[dlc3_openworld]] ] then
+        pcall(function() DarkZoneConfig.tbConfig[ [[dlc3_openworld]] ] = DarkZoneConfig:LoadWorldData([[dlc3_openworld]]) end)
+        end
+        end
+        dstampPick(ChessLogic and ChessLogic.tbTimeConf, 2)
+        if ElementLogic and type(ElementLogic.tbActivitieCfg) == [[table]] then
+        for _, t in pairs(ElementLogic.tbActivitieCfg) do dstampRow(t) end
+        end
+        end
+        end
+        -- GetCurConf() is what the main screens call on open, so it doubles as the per-era entry point
+        -- for dstamp(); the wrapper is installed once and re-reads c.nId on every call, which keeps it
+        -- correct across /dlc switches (the chunk is re-pushed with a fresh window each time).
+        local function dwhook()
+        if not DLC_Logic or type(DLC_Logic.GetCurConf) ~= [[function]] then return end
+        DLC_Logic.fnMikuDstamp = dstamp
+        if DLC_Logic.bMikuLegacyWins2 then return end
+        DLC_Logic.bMikuLegacyWins2 = true
+        local oldCur = DLC_Logic.GetCurConf
+        DLC_Logic.GetCurConf = function(...)
+        local c = oldCur(...)
+        if type(c) == [[table]] and type(DLC_Logic.fnMikuDstamp) == [[function]] then DLC_Logic.fnMikuDstamp(c.nId) end
+        return c
+        end
+        end
+        -- GetCurMainUI() delegates to GetTimeConf(), which prefers the act attribute and otherwise picks the first row
+        -- whose window is open, so a switch can still hand back the prior era row before the act
+        -- attribute is rewritten. dstamp() fixes the row for the era; this makes the accessor return
+        -- that row unconditionally (same mechanism as the era stamps: re-read on every call).
+        local function dzhook()
+        if not DarkZone or type(DarkZone.GetTimeConf) ~= [[function]] or DarkZone.bMikuDzWins then return end
+        DarkZone.bMikuDzWins = true
+        local oldConf = DarkZone.GetTimeConf
+        DarkZone.GetTimeConf = function(...)
+        local rowId = DarkZone.nMikuEraRow
+        if rowId and type(DarkZone.tbTimeConf) == [[table]] and type(DarkZone.tbTimeConf[rowId]) == [[table]] then
+        return DarkZone.tbTimeConf[rowId]
+        end
+        return oldConf(...)
+        end
+        end
+        -- OnlineBoss.GetCurConfig (:161) and OnlineBoss.GetLocalConfig (:184) pick the current row with the
+        -- same pairs() plus IsInTime loop, and that row decides nOnlineLevel and sUIName of the page the
+        -- button opens (DLC 4 Online expects the DLC 4 row). Pin both accessors to the era row.
+        local function obhook()
+        if not OnlineBoss or OnlineBoss.bMikuObWins then return end
+        OnlineBoss.bMikuObWins = true
+        local function pin(name)
+        if type(OnlineBoss[name]) ~= [[function]] then return end
+        local old = OnlineBoss[name]
+        OnlineBoss[name] = function(...)
+        local rowId = OnlineBoss.nMikuEraRow
+        if rowId and type(OnlineBoss.tbTimeList) == [[table]] and type(OnlineBoss.tbTimeList[rowId]) == [[table]] then
+        return OnlineBoss.tbTimeList[rowId]
+        end
+        return old(...)
+        end
+        end
+        pin([[GetCurConfig]])
+        pin([[GetLocalConfig]])
+        end
+        local function rephook()
+        if not Repression_Chapter or type(Repression_Chapter.GetOpenVersion) ~= [[function]] or Repression_Chapter.bMikuRepWins then return end
+        Repression_Chapter.bMikuRepWins = true
+        local oldVer = Repression_Chapter.GetOpenVersion
+        Repression_Chapter.GetOpenVersion = function(...)
+        local rowId = Repression_Chapter.nMikuEraRow
+        if rowId and type(Repression_Chapter.tbChapter) == [[table]] and Repression_Chapter.tbChapter[rowId] then
+        return rowId
+        end
+        return oldVer(...)
+        end
+        end
+        local function chopenhook()
+        if not DLC_Chapter or type(DLC_Chapter.CheckOpenAct) ~= [[function]] or DLC_Chapter.bMikuStoryRoute then return end
+        DLC_Chapter.bMikuStoryRoute = true
+        local oldOpen = DLC_Chapter.CheckOpenAct
+        DLC_Chapter.CheckOpenAct = function(nChapterID, sUIName)
+        if not sUIName then
+        local ch = DLC_Chapter.GetChapterCfg and DLC_Chapter.GetChapterCfg(nChapterID)
+        local cfg = DLC_Logic and DLC_Logic.GetCurConf and DLC_Logic.GetCurConf()
+        if type(ch) == [[table]] and ch.nType == 1 and type(cfg) == [[table]] and cfg.nId then
+        local sn = string.format([[Dlc%dStory]], cfg.nId)
+        if UI and type(UI.tbConfig) == [[table]] and UI.tbConfig[string.lower(sn)] then
+        sUIName = sn
+        end
+        end
+        end
+        return oldOpen(nChapterID, sUIName)
+        end
+        end
+        local function d1storyhook()
+        local function wrapOnOpen(cls)
+        if type(cls) ~= [[table]] or type(cls.OnOpen) ~= [[function]] or cls.bMikuAuthorFix then return end
+        cls.bMikuAuthorFix = true
+        local oldOpen = cls.OnOpen
+        cls.OnOpen = function(self, ...)
+        if self and not self.Author then self.Author = { Display = function() end } end
+        return oldOpen(self, ...)
+        end
+        end
+        local okb, bw = pcall(require, [[UMG.BaseWidget]])
+        if okb and type(bw) == [[table]] and type(bw.DoOpen) == [[function]] and not bw.bMikuAuthorFix then
+        bw.bMikuAuthorFix = true
+        local oldDo = bw.DoOpen
+        bw.DoOpen = function(self, ...)
+        if self and (self.sName == [[dlc1story]] or self.sName == [[dlc3story]]) and not self.Author then
+        self.Author = { Display = function() end }
+        end
+        return oldDo(self, ...)
+        end
+        end
+        for k, v in pairs(package.loaded) do
+        if type(k) == [[string]] then
+        local lk = string.lower(k)
+        if string.find(lk, [[umg_dlc1_story]], 1, true) or string.find(lk, [[umg_dlc3_story]], 1, true) then
+        wrapOnOpen(v)
+        end
+        end
+        end
+        local ok1, c1 = pcall(require, [[UMG.Dlc1.umg_dlc1_story]])
+        if ok1 then wrapOnOpen(c1) end
+        local ok3, c3 = pcall(require, [[UMG.Dlc3.umg_dlc3_story]])
+        if ok3 then wrapOnOpen(c3) end
+        end
+        local function rgstamp()
+        if not RogueLogic or type(RogueLogic.tbActivitiesCfg) ~= [[table]] then return end
+        for _, cfg in pairs(RogueLogic.tbActivitiesCfg) do
+        if type(cfg) == [[table]] and type(cfg.nEndTime) == [[number]] then
+        if cfg.nEndTime ~= -1 and cfg.nEndTime ~= 0 and math.max(cfg.nEndTime, now) == now then
+        cfg.nStartTime = wS cfg.nEndTime = wE
+        end
+        end
+        end
+        end
+        local function defstamp()
+        if not DefendLogic then return end
+        if type(DefendLogic.tbActConf) ~= [[table]] or type(DefendLogic.tbLevel) ~= [[table]] then return end
+        local byMap = {}
+        local mapHasDiff1 = {}
+        for _, lv in pairs(DefendLogic.tbLevel) do
+        if type(lv) == [[table]] and type(lv.nMapID) == [[number]] and lv.nMapID ~= 0 and lv.nLevelID then
+        byMap[lv.nMapID] = byMap[lv.nMapID] or {}
+        table.insert(byMap[lv.nMapID], lv.nLevelID)
+        if lv.nDiff == 1 then mapHasDiff1[lv.nMapID] = true end
+        end
+        end
+        for _, act in pairs(DefendLogic.tbActConf) do
+        if type(act) == [[table]] and type(act.nDlcId) == [[number]] and act.nDlcId ~= 0 then
+        -- Self-heal legacy single-diff acts (DLC 2..7 use Diff=11) if an earlier patch cleared nLevelID.
+        if math.max(act.nDlcId, 7) == 7 and not act.nLevelID and type(act.tbLevelID) == [[table]] then
+        local first = act.tbLevelID[1]
+        local flv = first and DefendLogic.tbLevel[first]
+        if type(flv) == [[table]] and not mapHasDiff1[flv.nMapID] then
+        act.nLevelID = first
+        act.tbLevelID = nil
+        end
+        end
+        -- Only upgrade to multi-difficulty tbLevelID when the map genuinely has multi-diff rows (e.g. DLC 1 Diff 1..10).
+        if not act.tbLevelID and act.nLevelID then
+        local lv = DefendLogic.tbLevel[act.nLevelID]
+        if type(lv) == [[table]] and type(lv.nMapID) == [[number]] and mapHasDiff1[lv.nMapID] and byMap[lv.nMapID] and byMap[lv.nMapID][2] ~= nil then
+        local ids = byMap[lv.nMapID]
+        table.sort(ids)
+        act.tbLevelID = ids
+        act.nLevelID = nil
+        act.sUI = [[DungeonsDefend]]
+        end
+        end
+        end
+        end
+        end
+        local function defgate()
+        if not DefendLogic then return end
+        if DefendLogic.bMikuDefGate then return end
+        if type(DefendLogic.GetSpecialTime) ~= [[function]] or type(DefendLogic.GetTableSpecialTime) ~= [[function]] then return end
+        DefendLogic.bMikuDefGate = true
+        local oldSpecial = DefendLogic.GetSpecialTime
+        local oldTable = DefendLogic.GetTableSpecialTime
+        DefendLogic.GetSpecialTime = function(sName)
+        if sName == [[DefenseMainDlc1]] then sName = [[DungeonsDefend]] end
+        return oldSpecial(sName)
+        end
+        DefendLogic.GetTableSpecialTime = function(sName)
+        if sName == [[DefenseMainDlc1]] then sName = [[DungeonsDefend]] end
+        return oldTable(sName)
+        end
+        end
+        local function loadNpcLang()
+        if not Localization or type(Localization.tbData) ~= [[table]] or type(LoadCsv) ~= [[function]] then return end
+        local lang = [[zh_CN]]
+        if type(Localization.GetCurrentLanguage) == [[function]] then
+        lang = Localization.GetCurrentLanguage() or [[zh_CN]]
+        elseif type(Localization.sLanguage) == [[string]] and Localization.sLanguage ~= [[]] then
+        lang = Localization.sLanguage
+        end
+        local path = [[all_language/cartoon/_npc_lang.txt]]
+        if lang == [[zh_CN]] then path = [[cartoon/_npc_lang.txt]] end
+        local ok, rows = pcall(LoadCsv, path, 1)
+        if not ok or type(rows) ~= [[table]] then return end
+        for _, line in ipairs(rows) do
+        local k = line[ [[Key]] ]
+        if type(k) == [[string]] and k ~= [[]] and not Localization.tbData[k] then
+        local v = line[lang]
+        if type(v) ~= [[string]] or v == [[]] then v = line[ [[zh_CN]] ] end
+        if type(v) == [[string]] and v ~= [[]] then
+        Localization.tbData[k] = string.gsub(v, [[\n]], string.char(10))
+        end
+        end
+        end
+        end
+        local function npclangfix()
+        loadNpcLang()
+        if Localization and type(Localization.Load) == [[function]] and not Localization.bMikuNpcLang then
+        Localization.bMikuNpcLang = true
+        local oldLocLoad = Localization.Load
+        Localization.Load = function(...)
+        local r = oldLocLoad(...)
+        loadNpcLang()
+        return r
+        end
+        end
+        end
+        local function dzmapfix()
+        local function patchMap(cls)
+        if type(cls) ~= [[table]] or type(cls.PalInit) ~= [[function]] or cls.bMikuDzMapFix then return end
+        cls.bMikuDzMapFix = true
+        local oldPalInit = cls.PalInit
+        cls.PalInit = function(self, tbParam)
+        if Launch and type(Launch.GetType) == [[function]] and LaunchType and Launch.GetType() == LaunchType.DARKZONE and type(self.DarkZoneInit) == [[function]] then
+        self.tbMapLevelPiece = self.tbMapLevelPiece or {}
+        self.tbAreaItems = self.tbAreaItems or {}
+        if DarkZoneConfig and DarkZoneClient and DarkZoneClient.WorldName and type(DarkZoneConfig.tbConfig) == [[table]] then
+        local wc = DarkZoneConfig.tbConfig[DarkZoneClient.WorldName]
+        if type(wc) == [[table]] then
+        if not DarkZoneConfig.LTPoint then DarkZoneConfig.LTPoint = wc.LTPoint end
+        if not DarkZoneConfig.RBPoint then DarkZoneConfig.RBPoint = wc.RBPoint end
+        end
+        end
+        return self:DarkZoneInit(tbParam)
+        end
+        return oldPalInit(self, tbParam)
+        end
+        end
+        local function patchBigMap(cls)
+        if type(cls) ~= [[table]] or cls.bMikuDzBigMapFix then return end
+        cls.bMikuDzBigMapFix = true
+        if type(cls.OnOpen) == [[function]] then
+        local oldOnOpen = cls.OnOpen
+        cls.OnOpen = function(self, ...)
+        local r = oldOnOpen(self, ...)
+        if Launch and type(Launch.GetType) == [[function]] and LaunchType and Launch.GetType() == LaunchType.DARKZONE then
+        if WidgetUtils and WidgetUtils.Collapsed then
+        if self.Time then WidgetUtils.Collapsed(self.Time) end
+        if self.Times then WidgetUtils.Collapsed(self.Times) end
+        end
+        end
+        return r
+        end
+        end
+        if type(cls.SwitchRightPanelState) == [[function]] then
+        local oldSwitch = cls.SwitchRightPanelState
+        cls.SwitchRightPanelState = function(self, tbParam, InCallback)
+        if type(tbParam) == [[table]] and not tbParam.bTarget and Launch and type(Launch.GetType) == [[function]] and LaunchType and Launch.GetType() == LaunchType.DARKZONE then
+        local def = nil
+        if DarkZoneConfig then
+        if tbParam.type == 1 and type(DarkZoneConfig.GetInteractionDefineById) == [[function]] then
+        def = DarkZoneConfig:GetInteractionDefineById(tbParam.Index)
+        elseif tbParam.type and type(DarkZoneConfig.GetPointDefineByTypeId) == [[function]] then
+        def = DarkZoneConfig:GetPointDefineByTypeId(tbParam.type)
+        end
+        end
+        local resolved = {}
+        for k, v in pairs(tbParam) do resolved[k] = v end
+        if type(def) == [[table]] then
+        resolved.Name = def.Name or [[]]
+        if type(def.Icon) == [[number]] and def.Icon ~= 0 then
+        resolved.Icon = def.Icon
+        end
+        else
+        resolved.Name = [[]]
+        end
+        local cb = InCallback
+        if cb and DarkZoneClient and type(DarkZoneClient.Teleport) == [[function]] and tbParam.Id then
+        cb = function()
+        DarkZoneClient.Teleport(tbParam)
+        if UI and type(UI.CloseByName) == [[function]] then
+        UI.CloseByName([[DarkZoneMap]])
+        end
+        end
+        end
+        return oldSwitch(self, resolved, cb)
+        end
+        return oldSwitch(self, tbParam, InCallback)
+        end
+        end
+        end
+        if DarkZoneClient and type(DarkZoneClient.UpdatePointDetail) == [[function]] and not DarkZoneClient.bMikuDzPointIconFix then
+        DarkZoneClient.bMikuDzPointIconFix = true
+        local oldUpdPt = DarkZoneClient.UpdatePointDetail
+        DarkZoneClient.UpdatePointDetail = function(wPoint, ...)
+        local r = oldUpdPt(wPoint, ...)
+        if type(wPoint) == [[table]] and type(wPoint.tbParam) == [[table]] and wPoint.tbParam.type == 4 and wPoint.ImgIcon and DarkZoneConfig and type(DarkZoneConfig.GetPointDefineByTypeId) == [[function]] and type(SetTexture) == [[function]] then
+        local pdef = DarkZoneConfig:GetPointDefineByTypeId(4)
+        if type(pdef) == [[table]] and type(pdef.Icon) == [[number]] and pdef.Icon ~= 0 then
+        SetTexture(wPoint.ImgIcon, pdef.Icon)
+        end
+        end
+        return r
+        end
+        end
+        local okm, mc = pcall(require, [[UMG.Fight.Widgets.DarkFight.uw_fight_dark_map]])
+        if okm then patchMap(mc) end
+        local okb, bc = pcall(require, [[UMG.Fight.Widgets.DarkFight.uw_fight_dark_bigmap]])
+        if okb then patchBigMap(bc) end
+        for k, v in pairs(package.loaded) do
+        if type(k) == [[string]] then
+        local lk = string.lower(k)
+        if string.find(lk, [[uw_fight_dark_map]], 1, true) then
+        patchMap(v)
+        elseif string.find(lk, [[uw_fight_dark_bigmap]], 1, true) then
+        patchBigMap(v)
+        end
+        end
+        end
+        end
+        local function deflegacyui()
+        local function actFlags()
+        if not DefendLogic or type(DefendLogic.GetOpenConf) ~= [[function]] then return nil, true, true, true, true end
+        local act = DefendLogic.GetOpenConf()
+        if type(act) ~= [[table]] then return nil, true, true, true, true end
+        local bpList = DefendLogic.tbLevelAwardList and act.nId and DefendLogic.tbLevelAwardList[act.nId]
+        local hasBP = (type(bpList) == [[table]] and bpList[1] ~= nil)
+        local hasCraft = (type(act.tbCraft) == [[table]] and act.tbCraft[1] ~= nil)
+        local hasChal = (type(act.tbChallenge) == [[table]] and act.tbChallenge[1] ~= nil)
+        local hasMultiDiff = (type(act.tbLevelID) == [[table]] and act.tbLevelID[2] ~= nil)
+        return act, hasBP, hasCraft, hasChal, hasMultiDiff
+        end
+        local function applyDefMain(self)
+        if not WidgetUtils then return end
+        local act, hasBP, hasCraft = actFlags()
+        if not act then return end
+        if not hasBP then
+        if self.CanvasPanel_Score and WidgetUtils.Collapsed then WidgetUtils.Collapsed(self.CanvasPanel_Score) end
+        if self.Score_btn and WidgetUtils.Collapsed then WidgetUtils.Collapsed(self.Score_btn) end
+        else
+        if self.CanvasPanel_Score and WidgetUtils.SelfHitTestInvisible then WidgetUtils.SelfHitTestInvisible(self.CanvasPanel_Score) end
+        if self.Score_btn and WidgetUtils.Visible then WidgetUtils.Visible(self.Score_btn) end
+        end
+        if not hasCraft then
+        if WidgetUtils.Collapsed then
+        if self.PanleBuff then WidgetUtils.Collapsed(self.PanleBuff) end
+        if self.BUffBtn then WidgetUtils.Collapsed(self.BUffBtn) end
+        if self.Button then WidgetUtils.Collapsed(self.Button) end
+        if self.Imagebg then WidgetUtils.Collapsed(self.Imagebg) end
+        if self.DesList then WidgetUtils.Collapsed(self.DesList) end
+        if self.Open then WidgetUtils.Collapsed(self.Open) end
+        if self.Close then WidgetUtils.Collapsed(self.Close) end
+        end
+        else
+        if self.PanleBuff and WidgetUtils.SelfHitTestInvisible then WidgetUtils.SelfHitTestInvisible(self.PanleBuff) end
+        if self.BUffBtn and WidgetUtils.SelfHitTestInvisible then WidgetUtils.SelfHitTestInvisible(self.BUffBtn) end
+        if self.Button and WidgetUtils.Visible then WidgetUtils.Visible(self.Button) end
+        end
+        end
+        local function patchDefMain(cls)
+        if type(cls) ~= [[table]] or cls.bMikuDefLegacyMain then return end
+        cls.bMikuDefLegacyMain = true
+        if type(cls.OnOpen) == [[function]] then
+        local oldOpen = cls.OnOpen
+        cls.OnOpen = function(self, ...)
+        local r = oldOpen(self, ...)
+        applyDefMain(self)
+        return r
+        end
+        end
+        if type(cls.ShowCraft) == [[function]] then
+        local oldCraft = cls.ShowCraft
+        cls.ShowCraft = function(self, bShow, ...)
+        local _, _, hasCraft = actFlags()
+        if not hasCraft then
+        self.bShowCraft = false
+        if type(self.DoClearListItems) == [[function]] and self.DesList then self:DoClearListItems(self.DesList) end
+        applyDefMain(self)
+        return
+        end
+        return oldCraft(self, bShow, ...)
+        end
+        end
+        end
+        local function patchLevelInfo2(cls)
+        if type(cls) ~= [[table]] or cls.bMikuDefLegacyInfo2 then return end
+        cls.bMikuDefLegacyInfo2 = true
+        if type(cls.Show) == [[function]] then
+        local oldShow = cls.Show
+        cls.Show = function(self, ...)
+        local r = oldShow(self, ...)
+        if Launch and type(Launch.GetType) == [[function]] and LaunchType and Launch.GetType() == LaunchType.DEFEND and WidgetUtils then
+        local act, _, _, hasChal, hasMultiDiff = actFlags()
+        if act then
+        if not hasMultiDiff and WidgetUtils.Collapsed then
+        if self.BtnReset then WidgetUtils.Collapsed(self.BtnReset) end
+        if self.New then WidgetUtils.Collapsed(self.New) end
+        end
+        if not hasChal and self.PanelMiddle and WidgetUtils.Collapsed then
+        WidgetUtils.Collapsed(self.PanelMiddle)
+        end
+        end
+        end
+        return r
+        end
+        end
+        end
+        local function patchDefDiff(cls)
+        if type(cls) ~= [[table]] or type(cls.OnOpen) ~= [[function]] or cls.bMikuDefLegacyDiff then return end
+        cls.bMikuDefLegacyDiff = true
+        local oldOpen = cls.OnOpen
+        cls.OnOpen = function(self, ...)
+        local cfg = DefendLogic and type(DefendLogic.GetOpenConf) == [[function]] and DefendLogic.GetOpenConf()
+        local synthList = false
+        if type(cfg) == [[table]] then
+        if type(cfg.tbLevelID) ~= [[table]] and cfg.nLevelID then
+        cfg.tbLevelID = { cfg.nLevelID }
+        synthList = true
+        end
+        if type(cfg.tbLevelID) == [[table]] and type(DefendLogic.tbDifficultList) == [[table]] and type(DefendLogic.GetLevel) == [[function]] then
+        local base = DefendLogic.tbDifficultList[1]
+        for _, lid in ipairs(cfg.tbLevelID) do
+        local lv = DefendLogic.GetLevel(lid)
+        if type(lv) == [[table]] and lv.nDiff and not DefendLogic.tbDifficultList[lv.nDiff] and type(base) == [[table]] then
+        local row = {}
+        for k, v in pairs(base) do row[k] = v end
+        row.nDifficultId = lv.nDiff
+        row.nDifficultTypeId = math.min(lv.nDiff, 4)
+        row.nLevel = lv.nRecommendLevel or base.nLevel or 50
+        row.nUnlockCondition = nil
+        if type(lv.sName) == [[string]] and lv.sName ~= [[]] then row.sName = lv.sName end
+        DefendLogic.tbDifficultList[lv.nDiff] = row
+        end
+        end
+        end
+        end
+        local ok, r = pcall(oldOpen, self, ...)
+        if synthList and type(cfg) == [[table]] then cfg.tbLevelID = nil end
+        if not ok then error(r) end
+        return r
+        end
+        end
+        local ok1, c1 = pcall(require, [[UMG.DungeonsDefend.umg_defensemain]])
+        if ok1 then patchDefMain(c1) end
+        local ok2, c2 = pcall(require, [[UMG.Level.Widgets.uw_level_info2]])
+        if ok2 then patchLevelInfo2(c2) end
+        local ok3, c3 = pcall(require, [[UMG.DungeonsDefend.umg_defense_difficulty]])
+        if ok3 then patchDefDiff(c3) end
+        for k, v in pairs(package.loaded) do
+        if type(k) == [[string]] then
+        local lk = string.lower(k)
+        if string.find(lk, [[umg_defensemain]], 1, true) then patchDefMain(v)
+        elseif string.find(lk, [[uw_level_info2]], 1, true) then patchLevelInfo2(v)
+        elseif string.find(lk, [[umg_defense_difficulty]], 1, true) then patchDefDiff(v) end
+        end
+        end
+        end
+        local function dzrikifix()
+        local function patchRiki(cls)
+        if type(cls) ~= [[table]] or type(cls.GetExploreItemList) ~= [[function]] or cls.bMikuDzRikiFix then return end
+        cls.bMikuDzRikiFix = true
+        local oldGet = cls.GetExploreItemList
+        cls.GetExploreItemList = function(self, ...)
+        local r = oldGet(self, ...)
+        if type(self.tbItems) == [[table]] then
+        for _, tbData in pairs(self.tbItems) do
+        if type(tbData) == [[table]] then
+        local fc = FragmentStory and type(FragmentStory.tbConfig) == [[table]] and FragmentStory.tbConfig[tbData.ExploreID]
+        if type(fc) == [[table]] and fc.sTitle and type(Text) == [[function]] then
+        tbData.sName = Text(fc.sTitle)
+        elseif not tbData.sName then
+        tbData.sName = tostring(tbData.ExploreID or tbData.RikiID or [[]])
+        end
+        if not tbData.nIcon and type(tbData.tbConfig) == [[table]] then
+        tbData.nIcon = tonumber(tbData.tbConfig.Extension1)
+        end
+        tbData.bSelect = (tbData.RikiID == self.nCurrentItem)
+        if not tbData.FunClick and type(tbData.Show) == [[function]] then
+        tbData.FunClick = function()
+        tbData.Show()
+        for _, it in pairs(self.tbItems or {}) do
+        if type(it) == [[table]] then
+        it.bSelect = (it.RikiID == tbData.RikiID)
+        if EventSystem and type(EventSystem.TriggerTarget) == [[function]] then
+        EventSystem.TriggerTarget(it, [[ExploreItem_SetSelect]])
+        end
+        end
+        end
+        end
+        end
+        end
+        end
+        end
+        return r
+        end
+        if type(cls.Update) == [[function]] then
+        local oldUpd = cls.Update
+        cls.Update = function(self, ...)
+        local r = oldUpd(self, ...)
+        local cur = self.nCurrentItem and type(self.tbItems) == [[table]] and self.tbItems[self.nCurrentItem]
+        if type(cur) == [[table]] and type(cur.Show) == [[function]] then
+        pcall(cur.Show)
+        end
+        return r
+        end
+        end
+        end
+        local okr, rc = pcall(require, [[UMG.riki.umg_riki_exploreinfo_dlc]])
+        if okr then patchRiki(rc) end
+        for k, v in pairs(package.loaded) do
+        if type(k) == [[string]] and string.find(string.lower(k), [[umg_riki_exploreinfo_dlc]], 1, true) then
+        patchRiki(v)
+        end
+        end
+        end
+        local function dzpropfix()
+        if not DarkZone or type(DarkZone.TriggerPoint) ~= [[function]] or DarkZone.bMikuDzPropFix then return end
+        DarkZone.bMikuDzPropFix = true
+        local oldTrig = DarkZone.TriggerPoint
+        DarkZone.TriggerPoint = function(pointId, actor)
+        local r = oldTrig(pointId, actor)
+        if actor then
+        pcall(function()
+        if type(IsValid) == [[function]] and not IsValid(actor) then return end
+        if actor.MeshTemp and actor.MeshTemp.SetVisibility then actor.MeshTemp:SetVisibility(false, true) end
+        if actor.SimpleMesh and actor.SimpleMesh.SetVisibility then actor.SimpleMesh:SetVisibility(false, true) end
+        if actor.SetActorHiddenInGame then actor:SetActorHiddenInGame(true) end
+        if actor.SetActorEnableCollision then actor:SetActorEnableCollision(false) end
+        end)
+        end
+        return r
+        end
+        end
+        local function dzinteractfix()
+        if UI and type(UI.Open) == [[function]] and not UI.bMikuDzInteractOpen then
+        UI.bMikuDzInteractOpen = true
+        UI.mikuInteractActors = UI.mikuInteractActors or {}
+        local oldUiOpen = UI.Open
+        UI.Open = function(inName, ...)
+        if type(inName) == [[string]] then
+        local lname = string.lower(inName)
+        if lname == [[darkzonemap]] then dzmapfix()
+        elseif lname == [[rikidlc]] then dzrikifix()
+        elseif lname == [[dungeonsdefend]] or lname == [[defensemaindlc1]] or lname == [[defensedifficulty]] then deflegacyui() end
+        local _, a2 = ...
+        if a2 and (type(a2) == [[userdata]] or type(a2) == [[table]]) then
+        local okU, fnU = pcall(function() return a2.UnlockControl end)
+        if okU and type(fnU) == [[function]] then
+        UI.mikuInteractActors[lname] = a2
+        end
+        end
+        end
+        return oldUiOpen(inName, ...)
+        end
+        end
+        if EventSystem and type(EventSystem.On) == [[function]] and Event and Event.UIClose and not EventSystem.bMikuDzInteractClose then
+        EventSystem.bMikuDzInteractClose = true
+        EventSystem.On(Event.UIClose, function(sName)
+        if type(sName) ~= [[string]] then return end
+        local key = string.lower(sName)
+        local act = UI and UI.mikuInteractActors and UI.mikuInteractActors[key]
+        if act then UI.mikuInteractActors[key] = nil end
+        if act or key == [[darkterrace]] or key == [[terracesubmit]] then
+        if act then
+        pcall(function()
+        if act.UnlockControl then act:UnlockControl() end
+        end)
+        end
+        pcall(function()
+        if not UE4 or not UE4.UGameplayStatics or type(GetGameIns) ~= [[function]] then return end
+        local rawPc = UE4.UGameplayStatics.GetPlayerController(GetGameIns(), 0)
+        if not rawPc then return end
+        local pc = rawPc
+        if rawPc.Cast and UE4.AGamePlayerController then
+        local okC, casted = pcall(function() return rawPc:Cast(UE4.AGamePlayerController) end)
+        if okC and casted then pc = casted end
+        end
+        local reason = (UE4.ELockCtrlReason and UE4.ELockCtrlReason.Interact) or 2
+        if pc and pc.RestoreAllInput then
+        pc:RestoreAllInput(reason)
+        end
+        end)
+        end
+        end)
+        end
+        end
+        local function dzviewfix()
+        if not DarkZone or type(DarkZone.OnLevelStart) ~= [[function]] or DarkZone.bMikuDzViewFix then return end
+        DarkZone.bMikuDzViewFix = true
+        local oldStart = DarkZone.OnLevelStart
+        local function restoreViewDist()
+        pcall(function()
+        if UE4 and UE4.UKismetSystemLibrary and UE4.UKismetSystemLibrary.ExecuteConsoleCommand and type(GetGameIns) == [[function]] then
+        UE4.UKismetSystemLibrary.ExecuteConsoleCommand(GetGameIns(), [[r.ViewDistanceScale 2]])
+        end
+        end)
+        end
+        DarkZone.OnLevelStart = function(...)
+        local r = oldStart(...)
+        restoreViewDist()
+        pcall(function()
+        if UE4 and UE4.Timer and UE4.Timer.Add then
+        UE4.Timer.Add(0.5, restoreViewDist)
+        end
+        end)
+        return r
+        end
+        end
         local function lwfix()
         lwRowGet(DLC_Chapter, [[GetChapterCfg]], [[bMikuLegacyCh]])
         lwRowGet(Online, [[GetConfig]], [[bMikuLegacyCfg]])
@@ -1427,16 +2128,69 @@ public static class DlcClientPatches
         VirCaptureConfig.GetTimeConfig = function(self, ...) return lwRow(oldVc(self, ...)) end
         end
         end
-        if Repression_Chapter and type(Repression_Chapter.tbActivity) == [[table]] then
-        lwList(Repression_Chapter.tbActivity)
+        if BagRogueConfig and type(BagRogueConfig.GetTimeConfig) == [[function]] then
+        if not BagRogueConfig.bMikuLegacyBr then
+        BagRogueConfig.bMikuLegacyBr = true
+        local oldBr = BagRogueConfig.GetTimeConfig
+        BagRogueConfig.GetTimeConfig = function(self, ...) return lwRow(oldBr(self, ...)) end
         end
+        end
+        rgstamp()
+        defstamp()
+        defgate()
+        dwhook()
+        dzhook()
+        obhook()
+        rephook()
+        chopenhook()
+        d1storyhook()
+        npclangfix()
+        dzinteractfix()
+        dzviewfix()
+        dzmapfix()
+        dzrikifix()
+        dzpropfix()
+        deflegacyui()
+        if DLC_Logic and type(DLC_Logic.GetCurConf) == [[function]] then DLC_Logic.GetCurConf() end
         end
         lwfix()
+        if RogueLogic and type(RogueLogic.LoadActivitiesCfg) == [[function]] and not RogueLogic.bMikuRogueWin then
+        RogueLogic.bMikuRogueWin = true
+        local oldRogue = RogueLogic.LoadActivitiesCfg
+        RogueLogic.LoadActivitiesCfg = function(...) local r = oldRogue(...) rgstamp() return r end
+        end
+        if DefendLogic and type(DefendLogic.LoadLevelConf) == [[function]] and not DefendLogic.bMikuDefWin then
+        DefendLogic.bMikuDefWin = true
+        local oldDefLv = DefendLogic.LoadLevelConf
+        DefendLogic.LoadLevelConf = function(...) local r = oldDefLv(...) defstamp() return r end
+        end
+        defgate()
+        defstamp()
         if DLC_Logic and type(DLC_Logic.InitFuncObj) == [[function]] and not DLC_Logic.bMikuLegacyHook then
         DLC_Logic.bMikuLegacyHook = true
         local oldInit = DLC_Logic.InitFuncObj
         DLC_Logic.InitFuncObj = function(...) local r = oldInit(...) lwfix() return r end
         end
+        """;
+
+    /// <summary>
+    /// DLC entry unlock for the legacy eras (1..4). The lobby button gate is
+    /// umg_main.lua:1351 - FunctionRouter.IsOpenById(FunctionType.DLC) and Condition.Check(tbConf.tbCondition) -
+    /// and FunctionType.DLC is function table id 49. In this client that row is
+    /// {{{2,11429}},{{2,50101}}}: two PRE_LEVEL groups pointing at the DLC 1 chapter stages (11429/50101),
+    /// which only ever existed in the 1.4 content. A 3.6 account can never satisfy them, so IsOpenById(49)
+    /// stays false, ShowBtnDlc leaves the DLCLock icon on top of BtnDLC (umg_main.lua:1352) and the click
+    /// lands on the lock - the entry reads as dead. Clearing the condition and forcing nTestlock = 1 makes
+    /// both FunctionShield.CheckOpen and FunctionRouter.IsOpen take the open path.
+    ///
+    /// The pak side ships the same edit (Game/Content/Settings/function/function.txt), but a cooked
+    /// Settings pak may mount after the mod pak, so this push is the order-independent half. It writes
+    /// only the running table and is idempotent.
+    /// </summary>
+    public const string DlcLegacyEntryUnlock = """
+        if not FunctionRouter or type(FunctionRouter.tbFunc) ~= [[table]] then return end
+        local cfg = FunctionRouter.tbFunc[49]
+        if cfg then cfg.tbCondition = {} cfg.nTestlock = 1 end
         """;
 
     /// <summary>
@@ -1549,6 +2303,18 @@ public static class DlcClientPatches
     /// <summary>Replaced by the number of ids in <see cref="GachaTryActIdsToken"/>; used by the payload guard.</summary>
     public const string GachaTryActCountToken = "MIKU_ACT_IDCOUNT";
 
+    /// <summary>
+    /// Replaced by the comma-separated group ids (dlc_activities.TryID: 561/576 for DLC 35) whose
+    /// client rows make up the era's try roster. The roster is resolved on the CLIENT from the
+    /// GroupId column of its own activities.txt, because the shipped server table and the PC client
+    /// table are not the same vintage (measured 2026-11-30: Resources/activity/activities.json puts
+    /// 561..598 in 2026-04-02..04-09 while the client ships 2026-01-29..03-12 for the same rows).
+    /// </summary>
+    public const string GachaTryGroupIdsToken = "MIKU_ACT_GROUPS";
+
+    /// <summary>Replaced by the number of groups in <see cref="GachaTryGroupIdsToken"/>; used by the payload guard.</summary>
+    public const string GachaTryGroupCountToken = "MIKU_ACT_GROUPCOUNT";
+
 
     /// <summary>
     /// 先行试用 / 角色试玩 (gacha try). Two independent client gates keep DLC 35's try button shut:
@@ -1565,8 +2331,10 @@ public static class DlcClientPatches
     ///     refuses to open at all when no row does. So the page shows one entry per live row of the
     ///     groups, and the era gate alone would leave exactly one (act 580, the row the server picks).
     ///
-    /// The patch therefore walks every row of the DLC's own TryID groups and stamps the ones that
-    /// belong to the pinned era - the rows whose shipped window ends at or after the activation floor -
+    /// The patch therefore walks the CLIENT rows of the DLC's own TryID groups (matched by their
+    /// GroupId column, not by an id list, because the shipped server table dates 561..598 to April
+    /// 2026 while the client ships the era's own January-March rows) and stamps the ones that belong
+    /// to the pinned era - the rows whose shipped window ends at or after the activation floor -
     /// as open (now-1h .. now+30d), clearing tbCondition (act 580 carries [[[2,11429]],[[2,10104]]],
     /// i.e. clear level 11429 or 10104, which Condition.CheckConditionWithOr would evaluate against
     /// this account's pass times). Rows of an earlier era are left untouched: their own window is in
@@ -1599,11 +2367,21 @@ public static class DlcClientPatches
         local floor = MIKU_ACT_FLOOR
         local stop = MIKU_ACT_STOPAT
         local era = MIKU_ACT_ERA
-        -- Only the rows the era resolver assigned to this era. Stamping every row whose window merely
-        -- touches the era opened activities that never belonged to it (event minigames, story acts) and
-        -- cleared their entry conditions.
+        -- Only the rows of this era roster. Stamping every row whose window merely touches the era
+        -- opened activities that never belonged to it (event minigames, story acts) and cleared their
+        -- entry conditions.
         local ids = {MIKU_ACT_IDS}
         local idcount = MIKU_ACT_IDCOUNT
+        -- The roster the page renders comes from the client own GroupId column: ShowTab walks
+        -- Activity.GetCaseByGroup(group) and tbModelGroup is built from tbLine.GroupId
+        -- (Activity.lua:875/913). Ids alone cannot cover the roster -- the shipped server table dates
+        -- 561..598 to 2026-04-02..04-09, so the era resolver only ever knows act 580 -- while the
+        -- client rows of groups 561/576 are exactly the 38 era rows (rows 605..612 sit in groups
+        -- 605/609, so the group test keeps the later run out).
+        local groups = {MIKU_ACT_GROUPS}
+        local groupcount = MIKU_ACT_GROUPCOUNT
+        local groupset = {}
+        for _, gid in ipairs(groups) do groupset[gid] = true end
         -- {a,b} is a sequence, not a set: index it once so the membership test below is by id
         -- instead of by position (positional lookup silently matched nothing and stamped no row).
         local idset = {}
@@ -1612,7 +2390,7 @@ public static class DlcClientPatches
         -- to come before the restore, not after it: restoring first and returning early rewound the
         -- previous stamp to the shipped window, so every re-push silently closed the try acts that
         -- the push before it had opened.
-        if MikuTryWin2 and MikuTryWinFloor == floor and MikuTryWinEra == era and MikuTryStop == stop and MikuTryIds == idcount then return end
+        if MikuTryWin2 and MikuTryWinFloor == floor and MikuTryWinEra == era and MikuTryStop == stop and MikuTryIds == idcount and MikuTryGroups == groupcount then return end
         -- No era served: nothing to stamp. Opening every try row here is what produced a blank white
         -- activity entry that dropped the player into an old version event.
         -- Restore first, whatever the reason this run exists (era switch, Off, reload). Returning
@@ -1629,7 +2407,9 @@ public static class DlcClientPatches
         local now = GetTime() local off1 = 3600 local off2 = -2592000
         local stopon = stop and stop ~= 0
         for _, row in pairs(Activity.tbConfig) do
-        if idset[row.nId] then
+        -- Two ways in: the resolver explicit ids (the only way for DLC 1, whose TryID holds the act
+        -- ids 18/25 instead of group ids) and the client own GroupId of the DLC TryID groups.
+        if idset[row.nId] or (groupset[row.nGroupId] and row.sClass == [[gacha_try]]) then
         local s = row.nStartTime
         local e = row.nEndTime
         if e and e ~= -1 and e ~= 0 and math.max(e, floor) == e and e ~= floor and e ~= s then
@@ -1652,6 +2432,7 @@ public static class DlcClientPatches
         MikuTryWinEra = era
         MikuTryStop = stop
         MikuTryIds = idcount
+        MikuTryGroups = groupcount
         end
         MikuTryApply = gtry
         gtry()
@@ -1670,18 +2451,26 @@ public static class DlcClientPatches
 
     /// <summary>
     /// Binds the pinned era's activation floor (DlcRuntimeOverrides.ActivationFloor(), e.g. DLC 35 ->
-    /// 1769630400), era id and the exact activity ids the era owns into <see cref="GachaTryWindows"/>.
-    /// The floor/stop pair still decides which of those rows is inside the era; the id list is what
-    /// keeps the payload from stamping unrelated activities, and the count lets a runtime era switch
-    /// re-stamp the new era even when floor/stop/era happen to match.
+    /// 1769630400), era id, the activity ids the era resolver owns and the DLC's TryID groups into
+    /// <see cref="GachaTryWindows"/>. The floor/stop pair still decides which of those rows is inside
+    /// the era; the id/group lists keep the payload from stamping unrelated activities, and both
+    /// counts let a runtime era switch re-stamp the new era even when floor/stop/era happen to match.
     /// </summary>
-    public static string GachaTryWindowsFor(long floor, long eraStop, uint eraId, IReadOnlyCollection<uint> actIds)
+    public static string GachaTryWindowsFor(
+        long floor,
+        long eraStop,
+        uint eraId,
+        IReadOnlyCollection<uint> actIds,
+        IReadOnlyCollection<uint> groupIds)
     {
         var ids = actIds == null ? string.Empty : string.Join(",", actIds);
+        var groups = groupIds == null ? string.Empty : string.Join(",", groupIds);
         return GachaTryWindows
             .Replace(GachaTryFloorToken, floor.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace(GachaStopToken, eraStop.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace(ActivationEraToken, eraId.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace(GachaTryGroupCountToken, (groupIds?.Count ?? 0).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace(GachaTryGroupIdsToken, groups, StringComparison.Ordinal)
             .Replace(GachaTryActCountToken, (actIds?.Count ?? 0).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace(GachaTryActIdsToken, ids, StringComparison.Ordinal);
     }
@@ -1724,7 +2513,9 @@ public static class DlcClientPatches
         local floor = MIKU_ACT_FLOOR
         local stop = MIKU_ACT_STOPAT
         local era = MIKU_ACT_ERA
-        if MikuPoolFloor == floor and MikuPoolEra == era and MikuPoolStop == stop then return true end
+        local rlist = MIKU_GACHA_ROSTER
+        local rlen = type(rlist) == [[table]] and #rlist or 0
+        if MikuPoolFloor == floor and MikuPoolEra == era and MikuPoolStop == stop and MikuPoolRosterN == rlen then return true end
         if not MikuPoolRaw then
         MikuPoolRaw = {}
         for id, info in pairs(Gacha.tbGacha) do
@@ -1758,7 +2549,7 @@ public static class DlcClientPatches
         -- these ids is what stops the client from inventing a banner for every later pool in the table.
         MikuRosterRows = {}
         MikuRosterWant = {}
-        for _, row in ipairs(MIKU_GACHA_ROSTER) do
+        for _, row in ipairs(rlist) do
         if row[5] then
         MikuRosterWant[row[5]] = true
         table.insert(MikuRosterRows, { nId = row[1] - 1000, sGroupName = row[2], nGroupIcon = row[3], nGropMark = row[4], nGachaId = row[5] })
@@ -1815,6 +2606,7 @@ public static class DlcClientPatches
         MikuPoolFloor = floor
         MikuPoolEra = era
         MikuPoolStop = stop
+        MikuPoolRosterN = rlen
         if not MikuPoolHooked then
         MikuPoolHooked = true
         if Gacha.LoadCfg then
@@ -2013,6 +2805,37 @@ public static class DlcClientPatches
     /// </summary>
     private static readonly Dictionary<uint, GachaRosterRow[]> GachaRosters = new()
     {
+        // Era 1 (DLC 1, 2023-08-07 .. 2023-09-21) shipped three limited banners, as the 1.1 release notes
+        // list them: the character banner Jiaojiaoyunyue (2023-08-07 .. 2023-08-31, pool 7, UP
+        // Chenxing-Yunzhuan), its weapon banner Hongyingzhaozheng over the same window (pool 8), and the
+        // character banner Lingdongliehao (2023-08-31 .. 2023-09-21, pool 9, UP Lyfe-Kuanglie). Group names
+        // are the localisation keys the pool rows themselves carry as sDes (10006 / 10007 / 10008). Every
+        // patch build re-times the whole gacha.txt and rebuilds gacha_group.txt from the pools it still
+        // lists, so neither the windows nor the group rows survive in the tables this client loads - hence
+        // the roster entries.
+        // Do not derive the set from the DLC1 trial list: this client's gacha_try/try_girl tables were
+        // rewritten by later reruns (act 18 now pairs Chenxing with Ankaqiya, a 2026 suit), and
+        // try_girl.tbParam is a jump target that follows whichever banner was live when the table was last
+        // rebuilt (1.4: {3,7}, 3.6: {3,197}), not an era pool id.
+        [1] = new GachaRosterRow[]
+        {
+            new(1007, "gacha.10006_name", 0L, 1, 7),
+            new(1008, "gacha.10007_name", 0L, 1, 8),
+            new(1009, "gacha.10008_name", 0L, 1, 9),
+        },
+        // Era 2 (DLC 2, 1.2 迷雾之梦, 2023-09-21 .. 2023-11-02) shipped three limited 50% banners per
+        // docs/reference/snowbreak-version-info/1.2-迷雾之梦.md:
+        //   - 无锋终战 (Haru-Absconditus / 晴-藏锋, 9/21..10/19): gacha.txt ID 10 (sDes 10009)
+        //   - 金属灾厄 (16-Psyche / 普赛克16, 9/21..10/19): gacha.txt ID 11 (sDes 10010)
+        //   - 荒墟光刃 (Fritia-Hush / 芙提雅-缄默, 10/12..11/02): gacha.txt ID 12 (sDes 10011)
+        // Later reruns overwrote their PoolTime in gacha.txt to 2024-05, so without this roster entry
+        // era 2 falls back to only the 3 permanent pools (1, 2, 3).
+        [2] = new GachaRosterRow[]
+        {
+            new(1010, "gacha.10009_name", 0L, 1, 10),
+            new(1011, "gacha.10010_name", 0L, 1, 11),
+            new(1012, "gacha.10011_name", 0L, 1, 12),
+        },
         [35] = new GachaRosterRow[]
         {
             new(13, "card.girl013_suits", 130510006L, 1, 191),
@@ -2092,10 +2915,11 @@ public static class DlcClientPatches
         {
             (nameof(GlobalTimeWindows), GlobalTimeWindowsFor(floor, stop, era)),
             (nameof(ActivityFaceQuiet), ActivityFaceQuietFor(floor, stop, era)),
-            (nameof(GachaTryWindows), GachaTryWindowsFor(floor, stop, era, new uint[] { 305, 311, 357, 368, 561, 576 })),
+            (nameof(GachaTryWindows), GachaTryWindowsFor(floor, stop, era, new uint[] { 305, 311, 357, 368, 561, 576 }, new uint[] { 561, 576 })),
             (nameof(GachaPoolWindows), GachaPoolWindowsFor(floor, stop, era)),
             // Rendered a second time with a real roster: the empty roster used above renders as {} and
             // would never exercise the rows the DLC payload actually ships.
+            (nameof(GachaPoolWindows) + "#2", GachaPoolWindowsFor(floor, stop, 2)),
             (nameof(GachaPoolWindows) + "#35", GachaPoolWindowsFor(floor, stop, 35)),
             (nameof(IbshopWindows), IbshopWindowsFor(floor, era)),
             (nameof(FarmWarWindows), FarmWarWindowsFor(floor, era)),

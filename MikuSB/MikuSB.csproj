@@ -19,6 +19,19 @@
     <ProjectReference Include="..\SdkServer\SdkServer.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\mod\catalog.json" Condition="Exists('..\mod\catalog.json')">
+      <Link>mod\catalog.json</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+    <None Include="..\mod\catalog.local.json" Condition="Exists('..\mod\catalog.local.json')">
+      <Link>mod\catalog.local.json</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+
   <Target Name="BuildBundledUpdater" BeforeTargets="Build">
     <MSBuild
       Projects="..\MikuSB.Updater\MikuSB.Updater.csproj"

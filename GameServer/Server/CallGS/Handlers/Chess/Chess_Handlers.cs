@@ -23,13 +23,20 @@ public class ChessLogic_CheckOpenAct : CallGSHandler
     {
         var player = context.Connection.Player;
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var row = ChessActivityService.SelectActivity(DateTime.Now, 4, 2, 1);
+        // 灯火照途明 is chess.txt row 1 (maps dlc1/1..6) and this entry point is only reachable from
+        // ChessLogic.CheckOpenAct. The bundled resource snapshot still carries row 1's 2022-2023 window,
+        // while the 3.6 client ships [202601010400]-[203012310400] (verified with LoadCsv in-game), so
+        // SelectActivity(now, 4, 2, 1) skipped row 1 and answered with the 2025 Richman row -- the client
+        // then opened Richman (nId 4) instead of the board. Pin row 1 here and reply the era window.
+        var row = ChessActivityService.Row(1) ?? ChessActivityService.SelectActivity(DateTime.Now, 4, 2);
         if (row == null)
             return Task.FromResult(CallGSResult.Ok(new JsonObject { ["bOpen"] = false }));
 
+        // The attribute has to ride on the same reply: the client reads ChessLogic.GetOpenID() when the
+        // board UI builds its map list, so a silent Set() would leave it on the previous activity id.
+        var sync = new NtfSyncPlayer();
         if (player != null && player.Attributes.GetValue(AttrIds.Chess.Gid, AttrIds.Chess.ActivitySid) != row.Id)
         {
-            var sync = new NtfSyncPlayer();
             var attr = player.Attributes.Set(AttrIds.Chess.Gid, AttrIds.Chess.ActivitySid, row.Id);
             player.Attributes.SyncTo(sync, attr);
         }
@@ -40,7 +47,7 @@ public class ChessLogic_CheckOpenAct : CallGSHandler
             ["nId"] = row.Id,
             ["nBeginTime"] = now - 3600,
             ["nEndTime"] = now + 30L * 24 * 60 * 60
-        }));
+        }, sync));
     }
 }
 

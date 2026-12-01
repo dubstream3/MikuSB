@@ -8,6 +8,7 @@ using MikuSB.Database.Inventory;
 using MikuSB.Database.Player;
 using MikuSB.Internationalization;
 using MikuSB.SdkServer.Utils;
+using MikuSB.SdkServer.Utils.Mods;
 using MikuSB.Util;
 using System.Diagnostics;
 
@@ -514,7 +515,12 @@ public class AdminApiController : ControllerBase
         });
     }
 
-    /// <summary>Look for an installed client on the fixed drives (one folder level per drive).</summary>
+    /// <summary>
+    /// Look for installed clients. Steam libraries are resolved from the registry and
+    /// <c>libraryfolders.vdf</c> (a Steam install sits four levels down, out of reach of the drive walk),
+    /// then the drives are walked two levels deep for the standalone CN layout. Each candidate carries the
+    /// channel its layout implies so the panel can offer "国际服" without the operator having to guess.
+    /// </summary>
     [HttpGet("setup/detect")]
     public IActionResult SetupDetect() => Ok(new { candidates = SetupService.Suggest() });
 
@@ -585,6 +591,9 @@ public class AdminApiController : ControllerBase
         }
 
         ConfigManager.SaveConfig();
+        // A machine-local Config.Local.json wins over Config.json at load time, so the answers above only
+        // take effect on the next launch if they are mirrored into it too.
+        var localMirrored = ConfigManager.MirrorLoaderToLocal();
 
         var hostsSync = region != "cn"
             ? null
@@ -592,29 +601,43 @@ public class AdminApiController : ControllerBase
                 ? SetupService.ClearHosts()
                 : SetupService.SyncHosts(config.HttpServer.PublicAddress);
 
-        ConfigManager.Logger.Info($"[setup] applied region={region} game={probe.Exe} userdir={probe.UserDir} address={config.HttpServer.PublicAddress} mode={cnMode} hosts={hostsSync?.Status ?? "n/a"}");
+        var modInit = ModManagerService.EnsureInitializedForConfiguredGame();
+
+        ConfigManager.Logger.Info($"[setup] applied region={region} game={probe.Exe} userdir={probe.UserDir} address={config.HttpServer.PublicAddress} mode={cnMode} hosts={hostsSync?.Status ?? "n/a"} mods={modInit.GameModsDir} local_overrides={(localMirrored ? "mirrored" : "none")}");
         return Ok(new
         {
             ok = true,
             region,
             game_path = config.Loader.GamePath,
+            mods_dir = modInit.GameModsDir,
+            mods_dir_created = modInit.Created,
             arguments = config.Loader.Arguments,
             public_address = config.HttpServer.PublicAddress,
             elevated = SetupService.IsElevated(),
+            // True when Config.Local.json also carries the loader answers, i.e. the next launch will really
+            // use them instead of the machine's previous override.
+            local_overrides = localMirrored,
             cn_launch_mode = cnMode,
             hosts_sync = hostsSync,
             // Codes first: the panel translates them, so the wizard stops pasting Chinese sentences into the
             // other nine locales. next_steps keeps the prose for anyone reading the API by hand.
+            // The global patch DLL is already next to Config on almost every install, and the loader fetches it
+            // right before injecting anyway. Listing "put it there" after a successful apply reads like the
+            // apply failed, so only mention it when the file is really absent.
             next_step_codes = region == "cn"
                 ? cnMode == "dll"
                     ? new[] { "cn_dll" }
                     : new[] { "cn_hosts" }
-                : new[] { "patch_dir", "launch" },
+                : PatchPresent(config)
+                    ? new[] { "launch" }
+                    : new[] { "patch_dir", "launch" },
             next_steps = region == "cn"
                 ? cnMode == "dll"
                     ? new[] { "国服：DLL 注入模式；用「启动游戏」按钮启动" }
                     : new[] { "国服：hosts 模式，直接用官方启动器/游戏 exe 启动" }
-                : new[] { "把 Patch\\MikuSB-Patch.dll 放到 Config 同级目录（首次会自动下载）", "用「启动游戏」按钮启动" }
+                : PatchPresent(config)
+                    ? new[] { "用「启动游戏」按钮启动" }
+                    : new[] { "把 Patch\\MikuSB-Patch.dll 放到 Config 同级目录（首次会自动下载）", "用「启动游戏」按钮启动" }
         });
     }
 

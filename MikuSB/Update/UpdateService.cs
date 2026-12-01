@@ -70,7 +70,8 @@ public static class UpdateService
     // stale tables forever. The installed version is written next to the data and compared on
     // every start; a mismatch throws the whole tree away and downloads the package again.
     // 0.0.2: adds ui/replay/*.png - the DLC era key art the admin panel serves on its replay page.
-    public const string ResourceDataVersion = "0.0.2";
+    // 0.0.3: keys shop/goods.json by ShopId:GoodsId, syncs shop_tab.json, and adds DLC 1-4 replay key art.
+    public const string ResourceDataVersion = "0.0.3";
     private const string ResourceVersionFileName = ".mikusb-resource-version";
 
     private static UpdateCheck _lastCheck = new(BuildVersion.Current, null, false, null, 0, null, null);

@@ -547,10 +547,12 @@ public class HandlerReqLogin : Handler
             if (player != null)
             {
                 var sync = new NtfSyncPlayer();
+                ApplyPinnedDefendAct(player, sync);
                 ApplyPinnedRoleFestivalAct(player, sync);
                 ApplyPinnedDonoDuelAct(player, sync);
                 ApplyPinnedSeasonBossAct(player, sync);
                 ApplyPinnedAlienDefenseAct(player, sync);
+                BagRogueService.Seed(player, sync);
                 await player.SendPacket(CmdIds.NtfSyncAttr, sync);
             }
 
@@ -675,9 +677,13 @@ public class HandlerReqLogin : Handler
         // every entry - see DlcLegacyMainWindows. Era-independent (it only rewrites windows that already
         // ended), but re-sent here because the modules it wraps may load after the login push.
         await SendClientPatch(connection, nameof(DlcClientPatches.DlcLegacyMainWindows), DlcClientPatches.DlcLegacyMainWindows);
+        // Function table id 49 is the DLC entry gate; its PRE_LEVEL condition points at 1.4 chapter
+        // stages, so the lobby button keeps its lock on a pinned legacy era - see DlcLegacyEntryUnlock.
+        await SendClientPatch(connection, nameof(DlcClientPatches.DlcLegacyEntryUnlock), DlcClientPatches.DlcLegacyEntryUnlock);
 
         var tryActIds = GachaTryService.SelectEraActIds();
-        if (tryActIds.Count == 0)
+        var tryGroups = GachaTryService.SelectTryGroupIds();
+        if (tryActIds.Count == 0 && tryGroups.Count == 0)
             return;
 
         // Same pre-stamp as the login push: each try row takes its nStartTime back from the (50,
@@ -696,7 +702,7 @@ public class HandlerReqLogin : Handler
         await SendClientPatch(
             connection,
             nameof(DlcClientPatches.GachaTryWindows),
-            DlcClientPatches.GachaTryWindowsFor(floor, DlcRuntimeOverrides.ActivationEraEnd(), era, tryActIds));
+            DlcClientPatches.GachaTryWindowsFor(floor, DlcRuntimeOverrides.ActivationEraEnd(), era, tryActIds, tryGroups));
     }
 
     /// <summary>
@@ -789,6 +795,9 @@ public class HandlerReqLogin : Handler
         // a pinned DLC 6/7 still shows 已结束 everywhere. Wraps the six accessors those screens read and
         // rewrites only windows that have already ended.
         await SendClientPatch(connection, nameof(DlcClientPatches.DlcLegacyMainWindows), DlcClientPatches.DlcLegacyMainWindows);
+        // Function table id 49 is the DLC entry gate; its PRE_LEVEL condition points at 1.4 chapter
+        // stages, so the lobby button keeps its lock on a pinned legacy era - see DlcLegacyEntryUnlock.
+        await SendClientPatch(connection, nameof(DlcClientPatches.DlcLegacyEntryUnlock), DlcClientPatches.DlcLegacyEntryUnlock);
         // Cartoons: the framework helper hides only the top Stack UI, so a cartoon played from a panel
         // that sits on top of the dorm lets the dorm HUD poke through its four corners (entering 心意寄语
         // stacks Dlc35Main -&gt; Dorm -&gt; message panel). Misc/UE4.lua is required by Preload.lua:17, so
@@ -802,7 +811,8 @@ public class HandlerReqLogin : Handler
         // (50, actId * 10) matters but the table patch itself is a no-op because Activity is not loaded
         // yet; PushDlcWindowOverrides re-pushes it on every DLC page entry.
         var tryActIds = GachaTryService.SelectEraActIds();
-        if (tryActIds.Count > 0)
+        var tryGroups = GachaTryService.SelectTryGroupIds();
+        if (tryActIds.Count > 0 || tryGroups.Count > 0)
         {
             // Stamp the attributes first: the patch reads each one back with Activity.GetOpenTime and
             // uses it as that row's nStartTime, so every activity is already "in sync" the first time
@@ -825,7 +835,8 @@ public class HandlerReqLogin : Handler
                     DlcRuntimeOverrides.ActivationFloor(),
                     DlcRuntimeOverrides.ActivationEraEnd(),
                     DlcRuntimeOverrides.EffectiveDlcId,
-                    tryActIds));
+                    tryActIds,
+                    tryGroups));
         }
 
         // 抽卡池: independent of 先行试用, so it is pushed outside that block. The banner roster is client
@@ -1302,11 +1313,7 @@ public class HandlerReqLogin : Handler
     /// <summary>弑神斗场 (Teamboss): refreshes every seasonboss term row of the act.</summary>
     private static async Task PushSeasonBossTime(Connection connection)
     {
-        var act = DlcRuntimeOverrides.GetPinnedActivity();
-        if (act == null)
-            return;
-
-        var actId = DlcRuntimeOverrides.ResolveFuncConfigId(act.DlcFuncConfId, "Teamboss");
+        var actId = DlcRuntimeOverrides.SelectSeasonBossActId();
         if (actId == 0)
             return;
 

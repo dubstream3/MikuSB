@@ -2557,6 +2557,140 @@ Object.keys(CODE_STRINGS).forEach((lang) => {
   STRINGS[lang] = Object.assign(STRINGS[lang] || {}, CODE_STRINGS[lang]);
 });
 
+const MOD_STRINGS = {
+  zh_CN: {
+    'nav.mods': 'MOD 管理',
+    'setup.region.global.launcher': '国际服官服启动器下载：',
+    'replay.retired': '需补充包',
+    'replay.retired.applyBtn': '需安装 DLC1-4 补充包',
+    'replay.retired.tip': '第 {0} 期需要安装并启用 DLC1-4 补充包，请前往「MOD 管理」页面获取或导入。',
+    'replay.retired.banner': 'DLC 1–4 老期资产已从 3.6 客户端移除。请前往「MOD 管理」下载或导入 DLC1-4 补充包后即可解锁复刻。',
+    'replay.retired.gotoMods': '前往 MOD 管理',
+    'replay.days': '{0} 天',
+    'mods.title': 'MOD 管理',
+    'mods.setupRequired': '尚未完成客户端路径初始化。请先在「初始化」页面确认游戏路径，系统将自动读取并创建 Game\\Content\\Paks\\mods 目录。',
+    'mods.gotoSetup': '前往初始化',
+    'mods.gameRunning': '检测到游戏进程（Game.exe）正在运行：启用/禁用/删除/覆盖 .pak 可能被占用锁定，建议先关闭游戏再操作（重启游戏后生效）。',
+    'mods.card.files': 'MOD 项目',
+    'mods.card.enabled': '已启用',
+    'mods.card.size': '总占用',
+    'mods.card.dlc14': 'DLC 1–4 复刻',
+    'mods.dlc14.unlocked': '已解锁',
+    'mods.dlc14.locked': '未解锁（缺补充包）',
+    'mods.dir.game': '游戏 mods 目录',
+    'mods.dir.local': '服务端 mod 配置目录',
+    'mods.rescan': '重新扫描',
+    'mods.drop.title': '拖拽 .pak / .zip 到此处，或点击选择文件导入',
+    'mods.drop.sub': '支持未加密 UE4 .pak 直接覆盖导入；.zip 若内含统一格式 mod.json 则按整体项目纳管，否则按散文件解压。',
+    'mods.uploading': '正在上传 {0}（{1}%）…',
+    'mods.importing': '正在校验未加密 PAK 并写入游戏 mods 目录…',
+    'mods.importOk': '导入成功：{0}',
+    'mods.importUnsupported': '仅支持 .pak 或 .zip 格式的文件。',
+    'mods.section.presets': '内置mod',
+    'mods.section.custom': '自定义与散文件 MOD',
+    'mods.section.customEmpty': '暂无自定义或未归类的散文件 MOD。',
+    'mods.status.enabled': '已生效',
+    'mods.status.disabled': '已停用 (.bak)',
+    'mods.status.partial': '部分生效',
+    'mods.status.notInstalled': '未安装',
+    'mods.action.enable': '启用',
+    'mods.action.disable': '停用 (.bak)',
+    'mods.action.delete': '整体删除',
+    'mods.action.download': '在线补丁',
+    'mods.action.downloadPlaceholder': '在线补丁（待配置）',
+    'mods.confirmDelete': '确认从游戏 mods 目录整体删除「{0}」及其全部 {1} 个文件？此操作不可恢复。',
+    'mods.toggledOn': '已启用：{0}',
+    'mods.toggledOff': '已停用（已添加 .bak）：{0}',
+    'mods.deleted': '已删除：{0}',
+    'mods.filesSummary': '文件明细与 L2 资产解析（{0} 个文件 · {1} 条 UE 资产）',
+    'mods.match.filename': '文件名自识别',
+    'mods.match.pak_content': 'L2 内容自识别',
+    'mods.match.manifest': 'mod.json 清单',
+    'mods.match.loose': '散文件',
+    'mods.unlocksDlc14': '解锁 DLC 1–4 复刻',
+    'mods.encryptedWarn': '包含加密的 .pak 索引！MOD 文件必须为未加密数据，该文件无法完成 L2 解析。',
+    'mods.invalidWarn': '存在无法解析或损坏的 .pak 文件，请检查明细。',
+    'mods.conflictWarn': 'L2 资产冲突：与「{0}」存在 {1} 处同名 UE 资产覆盖（示例：{2}）',
+    'mods.download.placeholderTip': '在线补丁地址尚未配置（占位预留，后续将通过 GitHub 镜像加速拉取）；目前请直接通过上方拖拽导入本地 .pak / .zip。',
+    'mods.download.running': '在线下载 [{0}]：{1}',
+    'mods.download.done': '在线补丁已安装 [{0}]：{1}',
+    'mods.download.failed': '在线下载失败 [{0}]：{1}',
+    'mods.th.file': '磁盘文件名',
+    'mods.th.state': '状态',
+    'mods.th.size': '大小',
+    'mods.th.entries': 'L2 资产数',
+    'mods.th.mount': '挂载点 / 版本',
+    'mods.ignored': '已忽略非 MOD 文件：{0}'
+  },
+  en_US: {
+    'nav.mods': 'Mods',
+    'setup.region.global.launcher': 'Global official launcher download:',
+    'replay.retired': 'Pack required',
+    'replay.retired.applyBtn': 'Requires DLC 1–4 pack',
+    'replay.retired.tip': 'Era {0} requires the DLC 1–4 extension pak. Open the Mods tab to download or import it.',
+    'replay.retired.banner': 'DLC 1–4 assets were removed from the 3.6 client. Download or import the DLC 1–4 extension pak on the Mods page to unlock replay.',
+    'replay.retired.gotoMods': 'Open Mods',
+    'replay.days': '{0} days',
+    'mods.title': 'Mod Manager',
+    'mods.setupRequired': 'Client path is not configured yet. Complete Setup first so the server can read/create Game\\Content\\Paks\\mods.',
+    'mods.gotoSetup': 'Go to Setup',
+    'mods.gameRunning': 'Game.exe appears to be running: toggling, deleting, or overwriting .pak files may fail due to file locks. Close the game first.',
+    'mods.card.files': 'Mod projects',
+    'mods.card.enabled': 'Enabled',
+    'mods.card.size': 'Total size',
+    'mods.card.dlc14': 'DLC 1–4 replay',
+    'mods.dlc14.unlocked': 'Unlocked',
+    'mods.dlc14.locked': 'Locked (pack missing)',
+    'mods.dir.game': 'Game mods folder',
+    'mods.dir.local': 'Server mod config folder',
+    'mods.rescan': 'Rescan',
+    'mods.drop.title': 'Drop a .pak or .zip here, or click to select a file',
+    'mods.drop.sub': 'Unencrypted UE4 .pak overwrites directly. A .zip with mod.json is managed as one project; otherwise its .pak files are extracted individually.',
+    'mods.uploading': 'Uploading {0} ({1}%)…',
+    'mods.importing': 'Inspecting unencrypted PAK index and installing…',
+    'mods.importOk': 'Imported: {0}',
+    'mods.importUnsupported': 'Only .pak and .zip files are supported.',
+    'mods.section.presets': 'Built-in Mods',
+    'mods.section.custom': 'Custom & loose mods',
+    'mods.section.customEmpty': 'No custom or loose mod files found.',
+    'mods.status.enabled': 'Active',
+    'mods.status.disabled': 'Disabled (.bak)',
+    'mods.status.partial': 'Partial',
+    'mods.status.notInstalled': 'Not installed',
+    'mods.action.enable': 'Enable',
+    'mods.action.disable': 'Disable (.bak)',
+    'mods.action.delete': 'Delete all',
+    'mods.action.download': 'Online patch',
+    'mods.action.downloadPlaceholder': 'Online pack (TBD)',
+    'mods.confirmDelete': 'Delete "{0}" and all {1} file(s) from the game mods folder? This cannot be undone.',
+    'mods.toggledOn': 'Enabled: {0}',
+    'mods.toggledOff': 'Disabled (.bak added): {0}',
+    'mods.deleted': 'Deleted: {0}',
+    'mods.filesSummary': 'Files & L2 pak inspection ({0} file(s) · {1} UE assets)',
+    'mods.match.filename': 'Filename match',
+    'mods.match.pak_content': 'L2 content match',
+    'mods.match.manifest': 'mod.json manifest',
+    'mods.match.loose': 'Loose pak',
+    'mods.unlocksDlc14': 'Unlocks DLC 1–4 replay',
+    'mods.encryptedWarn': 'Contains an encrypted pak index! Mod paks must be unencrypted.',
+    'mods.invalidWarn': 'Contains an unreadable or corrupt .pak file.',
+    'mods.conflictWarn': 'L2 asset overlap with "{0}": {1} path(s) (e.g. {2})',
+    'mods.download.placeholderTip': 'Online release URL is not configured yet (placeholder ready for GitHub mirror download). Import a local .pak or .zip above for now.',
+    'mods.download.running': 'Downloading [{0}]: {1}',
+    'mods.download.done': 'Online patch installed [{0}]: {1}',
+    'mods.download.failed': 'Online download failed [{0}]: {1}',
+    'mods.th.file': 'File on disk',
+    'mods.th.state': 'State',
+    'mods.th.size': 'Size',
+    'mods.th.entries': 'L2 entries',
+    'mods.th.mount': 'Mount / Version',
+    'mods.ignored': 'Ignored non-mod files: {0}'
+  }
+};
+Object.keys(MOD_STRINGS).forEach((lang) => {
+  STRINGS[lang] = Object.assign(STRINGS[lang] || {}, MOD_STRINGS[lang]);
+});
+
 function t(key, ...args) {
   const table = STRINGS[state.lang] || {};
   let value = table[key];
@@ -2673,6 +2807,7 @@ function applyShell() {
     ['overview', 'nav.overview'],
     ['accounts', 'nav.accounts'],
     ['replay', 'nav.replay'],
+    ['mods', 'nav.mods'],
     ['console', 'nav.console']
   ]
     .map(([name, key]) => '<a href="#/' + name + '" data-view="' + name + '">' + esc(t(key)) + '</a>')
@@ -3138,8 +3273,8 @@ async function renderReplay() {
       : t('replay.mode.client');
 
   // The selection is a pending choice; the served era only changes when the operator confirms it.
-  if (!eras.some((era) => era.id === state.replaySelected && !era.retired)) {
-    const firstPick = eras.find((era) => !era.retired);
+  if (!eras.some((era) => era.id === state.replaySelected)) {
+    const firstPick = eras.find((era) => !era.retired) || eras[0];
     state.replaySelected = current.id || (firstPick ? firstPick.id : 0);
   }
 
@@ -3158,8 +3293,10 @@ async function renderReplay() {
     <div class="replay-apply">
       <span id="replay-selected" class="muted small"></span>
       <button id="replay-apply" class="primary">${esc(t('replay.confirm'))}</button>
+      ${eras.some((era) => era.retired) ? '<a id="replay-goto-mods" class="link-btn hidden" hidden href="#/mods">' + esc(t('replay.retired.gotoMods')) + '</a>' : ''}
     </div>
     <p class="note">${esc(t('replay.pick'))}</p>
+    ${eras.some((era) => era.retired) ? '<div class="callout info"><span>' + esc(t('replay.retired.banner')) + '</span><a class="link-btn" href="#/mods">' + esc(t('replay.retired.gotoMods')) + '</a></div>' : ''}
     <div class="era-grid" id="era-grid"></div>
     <div id="era-detail"></div>
   `;
@@ -3167,12 +3304,13 @@ async function renderReplay() {
   const grid = document.getElementById('era-grid');
   const detail = document.getElementById('era-detail');
   const applyBtn = document.getElementById('replay-apply');
+  const gotoModsBtn = document.getElementById('replay-goto-mods');
   const selectedLabel = document.getElementById('replay-selected');
 
   const matches = (era) => {
     const needle = state.replayFilter.trim().toLowerCase();
     if (!needle) return true;
-    const haystack = [era.id, era.name || '']
+    const haystack = [era.id, era.version ? ('v' + era.version + ' ' + era.version) : '', era.name || '']
       .concat((era.characters || []).map((chara) => (chara.name || '') + ' ' + (chara.skin || '')))
       .join(' ')
       .toLowerCase();
@@ -3220,9 +3358,15 @@ async function renderReplay() {
         '</div>'
       : '<p class="note">' + esc(t('replay.noCast')) + '</p>';
 
+    const retiredHint = era.retired
+      ? '<div class="callout info" style="margin-top:8px;"><span>' + esc(t('replay.retired.tip', era.id)) + '</span><a class="link-btn" href="#/mods">' + esc(t('replay.retired.gotoMods')) + '</a></div>'
+      : '';
+    const daysText = era.duration_days ? ' · ' + t('replay.days', era.duration_days) : '';
+
     detail.innerHTML = `
       <h3 class="section">${esc(eraTitle(era))}</h3>
-      <div class="sub">${esc(t('replay.castCount', groups.length, cast.length))} · ${esc(formatRange(era.start_unix, era.end_unix))}</div>
+      <div class="sub">${esc(t('replay.castCount', groups.length, cast.length))} · ${esc(formatRange(era.start_unix, era.end_unix))}${esc(daysText)}</div>
+      ${retiredHint}
       ${body}
     `;
   };
@@ -3233,7 +3377,11 @@ async function renderReplay() {
     const same = !!current.id && state.replaySelected === current.id;
     const retired = !!selected && selected.retired;
     applyBtn.disabled = !selected || same || retired;
-    applyBtn.textContent = same ? t('replay.same') : retired ? t('replay.retired') : t('replay.confirm');
+    applyBtn.textContent = same ? t('replay.same') : retired ? t('replay.retired.applyBtn') : t('replay.confirm');
+    if (gotoModsBtn) {
+      gotoModsBtn.classList.toggle('hidden', !retired);
+      gotoModsBtn.hidden = !retired;
+    }
   };
 
   const paint = () => {
@@ -3245,16 +3393,18 @@ async function renderReplay() {
             const selected = era.id === state.replaySelected;
             const cast = era.characters || [];
             const characters = new Set(cast.map((chara) => chara.number)).size;
+            const verBadge = era.version ? '<span class="era-ver">v' + esc(era.version) + '</span>' : '';
+            const daysBadge = era.duration_days ? ' · ' + esc(t('replay.days', era.duration_days)) : '';
             return `
               <button class="era-card${active ? ' active' : ''}${selected ? ' selected' : ''}${era.retired ? ' retired' : ''}" data-era="${esc(era.id)}"${era.retired ? ' data-retired="1"' : ''}>
                 <span class="era-thumb${era.has_image ? '' : ' empty'}" data-img="${esc(era.id)}"></span>
                 <div class="era-top">
-                  <span class="era-id">${esc(t('replay.era', era.id))}</span>
+                  <span class="era-id">${esc(t('replay.era', era.id))}${verBadge}</span>
                   ${active ? '<span class="pill ok">' + esc(t('replay.inUse')) + '</span>' : ''}
                   ${era.retired ? '<span class="pill muted">' + esc(t('replay.retired')) + '</span>' : ''}
                 </div>
                 <div class="era-name">${esc(era.name || '')}</div>
-                <div class="era-win">${esc(formatRange(era.start_unix, era.end_unix))}</div>
+                <div class="era-win">${esc(formatRange(era.start_unix, era.end_unix))}${daysBadge}</div>
                 <div class="era-count">${esc(t('replay.castCount', characters, cast.length))}</div>
               </button>`;
           })
@@ -3264,15 +3414,12 @@ async function renderReplay() {
     grid.querySelectorAll('[data-era]').forEach((node) => {
       node.onclick = () => {
         const id = Number(node.dataset.era);
-        // Withdrawn eras keep their card as a record of what the server used to ship, but there is no data
-        // left to serve: say so instead of selecting a card whose confirm button can never work.
-        if (node.dataset.retired) {
-          toast(t('replay.retired.tip', id), true);
-          return;
-        }
         state.replaySelected = id;
         paint();
         paintCast(eras.find((era) => era.id === state.replaySelected) || null);
+        if (node.dataset.retired) {
+          toast(t('replay.retired.tip', id));
+        }
       };
     });
 
@@ -3338,9 +3485,13 @@ function eraImage(id) {
       const response = await fetch('/api/replay/image/' + id, {
         headers: { Authorization: 'Bearer ' + state.token }
       });
-      if (!response.ok) return null;
+      if (!response.ok) {
+        state.eraImages.delete(id);
+        return null;
+      }
       return URL.createObjectURL(await response.blob());
     } catch (error) {
+      state.eraImages.delete(id);
       return null;
     }
   })();
@@ -3349,12 +3500,13 @@ function eraImage(id) {
   return pending;
 }
 function eraLabel(era, id) {
-  const base = t('replay.era', id);
+  const base = (era && era.version ? 'v' + era.version + ' · ' : '') + t('replay.era', id);
   return era && era.name ? base + ' · ' + era.name : base;
 }
 
 function eraTitle(era) {
-  return era.name ? t('replay.era', era.id) + ' · ' + era.name : t('replay.era', era.id);
+  const base = (era.version ? 'v' + era.version + ' · ' : '') + t('replay.era', era.id);
+  return era.name ? base + ' · ' + era.name : base;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -3490,6 +3642,28 @@ function setupRegionLabel(id) {
   return id === 'cn' ? t('setup.region.cn') : t('setup.region.global');
 }
 
+// Writing the config is a state transition, not a fire-and-forget toast: keep the outcome on the page
+// (blue while writing, green when it landed, red when it did not) so "written" never has to be inferred
+// from the next-step sentence, and a failure never disappears after three seconds.
+function showSetupApplyResult(kind, html) {
+  const el = document.getElementById('setup-apply-msg');
+  if (!el) return;
+  el.className = 'setup-result' + (kind ? ' ' + kind : '');
+  el.innerHTML = kind ? html : '';
+}
+
+// Mirrors reportError's translation lookup so the persistent line and the toast agree.
+function setupErrorText(error) {
+  const code = error && error.body && error.body.code;
+  if (code) {
+    const key = 'setup.error.' + code;
+    const text = t(key);
+    if (text !== key) return text;
+  }
+  const base = (error && error.message) || t('load.failed');
+  return code ? base + ' (' + code + ')' : base;
+}
+
 async function renderSetup() {
   const data = await api('/setup');
   setActiveTab('setup');
@@ -3526,14 +3700,17 @@ async function renderSetup() {
   const configReady = pathReady && !!data.configured;
   const cnMode = state.setupMode || data.cn_launch_mode || 'dll';
   const locked = (unlocked) => (unlocked ? '' : ' disabled');
-  // The CN route is only tested against the old official launcher, so the wizard says so and links the
-  // exact build instead of leaving people to hunt for it.
-  const cnRegion = (data.regions || []).find((item) => item.id === 'cn');
-  const cnLauncher =
-    cnRegion && cnRegion.launcher_url
+  // Show only the selected region's official launcher download link (CN old launcher vs Global installer).
+  const activeRegionItem = region ? (data.regions || []).find((item) => item.id === region) : null;
+  const regionLauncher =
+    activeRegionItem && activeRegionItem.launcher_url
       ? '<p class="note setup-launcher">' +
-        esc(t('setup.region.cn.launcher', cnRegion.launcher_version || '')) +
-        ' <a href="' + esc(cnRegion.launcher_url) + '" target="_blank" rel="noreferrer noopener">' +
+        esc(
+          region === 'cn'
+            ? t('setup.region.cn.launcher', activeRegionItem.launcher_version || '')
+            : t('setup.region.global.launcher', activeRegionItem.launcher_version || '')
+        ) +
+        ' <a href="' + esc(activeRegionItem.launcher_url) + '" target="_blank" rel="noreferrer noopener">' +
         esc(t('setup.region.cn.download')) +
         '</a></p>'
       : '';
@@ -3564,7 +3741,7 @@ async function renderSetup() {
       <label class="chip"><input type="radio" name="cnmode" value="hosts"${cnMode === 'hosts' ? ' checked' : ''}> ${esc(t('setup.cnlaunch.hosts'))}</label>
       <span class="note grow">${esc(t('setup.mode.note'))}</span>
     </div>` : ''}
-    ${cnLauncher}
+    ${regionLauncher}
 
     <h3 class="section"><span class="step-no${pathReady ? ' done' : ''}">2</span>${esc(t('setup.path'))}</h3>
     <div class="setup-row">
@@ -3593,6 +3770,7 @@ async function renderSetup() {
       <button id="setup-apply" class="primary"${locked(pathReady)}>${esc(t('setup.apply'))}</button>
       <span id="setup-next" class="note"></span>
     </div>
+    <p id="setup-apply-msg" class="setup-result" role="status" aria-live="polite"></p>
 
     ${region === 'cn' && cnMode === 'hosts' ? `
     <h3 class="section">${esc(t('setup.hosts'))}
@@ -3649,51 +3827,71 @@ async function renderSetup() {
   });
 
   async function probePath() {
-    checksBox.innerHTML = '<p class="note">…</p>';
-    state.setupPath = pathInput.value;
+    // The nodes are looked up on every call: picking a detected install may switch the channel first, and
+    // that repaint replaces the input this function's render scope was built around.
+    const input = document.getElementById('setup-path');
+    const box = document.getElementById('setup-checks');
+    if (!input || !box) {
+      return;
+    }
+    box.innerHTML = '<p class="note">…</p>';
+    state.setupPath = input.value;
     try {
       const result = await api('/setup/probe', {
         method: 'POST',
-        body: { path: pathInput.value, region: state.setupRegion }
+        body: { path: input.value, region: state.setupRegion }
       });
       state.setupProbe = result.probe;
-      checksBox.innerHTML = setupChecks(result.probe);
+      const target = document.getElementById('setup-checks');
+      if (target) {
+        target.innerHTML = setupChecks(result.probe);
+      }
       // A valid probe is what unlocks "写入配置", and that gate is computed during render, so repaint when
       // the verdict changed instead of leaving a disabled button under a green checklist.
       if (!!result.probe.valid !== !!probe.valid) {
         await renderSetup();
       }
     } catch (error) {
-      checksBox.innerHTML = '<p class="note">' + esc(error.message) + '</p>';
+      const target = document.getElementById('setup-checks');
+      if (target) {
+        target.innerHTML = '<p class="note">' + esc(error.message) + '</p>';
+      }
     }
   }
 
   // Step one does real work: it asks the server to make sure that channel's patch DLL is on disk (both
   // builds download their own file from the release feed). Only when that answers does the path step unlock,
-  // which is why the click awaits the endpoint instead of just repainting the card.
-  Array.from(view.querySelectorAll('[data-region]')).forEach((button) => {
-    button.addEventListener('click', async () => {
-      const next = button.dataset.region;
-      state.setupRegion = next;
-      state.setupMode = next === 'cn' ? (data.cn_launch_mode || 'dll') : null;
+  // which is why the click awaits the endpoint instead of just repainting the card. The same function runs
+  // on its own when a detected install belongs to the other channel (see the candidate list below).
+  async function chooseRegion(next) {
+    if (!next || next === state.setupRegion) {
+      return;
+    }
+    state.setupRegion = next;
+    state.setupMode = next === 'cn' ? (data.cn_launch_mode || 'dll') : null;
+    await renderSetup();
+    const box = document.getElementById('setup-channel-msg');
+    if (box) box.textContent = t('setup.channel.preparing');
+    try {
+      const result = await api('/setup/channel', { method: 'POST', body: { region: next } });
       await renderSetup();
-      const box = document.getElementById('setup-channel-msg');
-      if (box) box.textContent = t('setup.channel.preparing');
-      try {
-        const result = await api('/setup/channel', { method: 'POST', body: { region: next } });
-        await renderSetup();
-        // The server reports a code now; older builds only have the Chinese detail, which is why the
-        // fallback is still there.
-        const detail = result.code
-          ? t('setup.channel.code.' + result.code, result.patch_path || '')
-          : result.detail || '';
-        const again = document.getElementById('setup-channel-msg');
-        if (again) again.textContent = detail;
-        if (!result.ok) toast(detail || t('setup.channel.failed'), true);
-      } catch (error) {
-        reportError(error);
-      }
-    });
+      // The server reports a code now; older builds only have the Chinese detail, which is why the
+      // fallback is still there.
+      const detail = result.code
+        ? t('setup.channel.code.' + result.code, result.patch_path || '')
+        : result.detail || '';
+      const again = document.getElementById('setup-channel-msg');
+      if (again) again.textContent = detail;
+      if (!result.ok) toast(detail || t('setup.channel.failed'), true);
+    } catch (error) {
+      reportError(error);
+    }
+  }
+
+  // Scoped to the cards, not to [data-region]: the detected-install chips carry a region attribute too and
+  // have their own handler that switches the channel before filling the path in.
+  Array.from(view.querySelectorAll('.region-card')).forEach((button) => {
+    button.addEventListener('click', () => chooseRegion(button.dataset.region));
   });
 
   Array.from(view.querySelectorAll('input[name="cnmode"]')).forEach((radio) => {
@@ -3721,14 +3919,40 @@ async function renderSetup() {
       box.innerHTML =
         '<p class="note">' + esc(t('setup.path.found', candidates.length)) + '</p><div class="setup-row">' +
         candidates
-          .map((item) => '<button class="chip" data-candidate="' + esc(item) + '">' + esc(item) + '</button>')
+          .map((item) => {
+            // Older servers answered with bare strings; keep reading that shape so a stale panel still works.
+            const candidate = typeof item === 'string' ? { path: item } : item || {};
+            const path = candidate.path || '';
+            const itemRegion = candidate.region || '';
+            // Reuse the wizard's existing channel labels instead of adding a key to all ten locale blocks.
+            const badge = itemRegion
+              ? '<span class="pill">' + esc(setupRegionLabel(itemRegion)) + '</span>'
+              : '';
+            const source = candidate.source === 'steam' ? '<span class="pill">Steam</span>' : '';
+            return (
+              '<button class="chip" data-candidate="' + esc(path) + '" data-candidate-region="' + esc(itemRegion) + '">' +
+              badge + '<span class="mono">' + esc(path) + '</span>' + source +
+              '</button>'
+            );
+          })
           .join('') +
         '</div>';
       Array.from(box.querySelectorAll('[data-candidate]')).forEach((button) => {
-        button.addEventListener('click', () => {
-          state.setupPath = button.dataset.candidate;
-          pathInput.value = button.dataset.candidate;
-          probePath();
+        button.addEventListener('click', async () => {
+          const path = button.dataset.candidate || '';
+          const candidateRegion = button.dataset.candidateRegion || '';
+          // A Steam install is an international client: picking one while the wizard sits on the CN channel
+          // would fetch the wrong patch DLL and pass CN arguments, so switch the channel first.
+          if (candidateRegion && candidateRegion !== state.setupRegion) {
+            await chooseRegion(candidateRegion);
+          }
+          const input = document.getElementById('setup-path');
+          if (!input) {
+            return;
+          }
+          state.setupPath = path;
+          input.value = path;
+          await probePath();
         });
       });
     } catch (error) {
@@ -3758,6 +3982,11 @@ async function renderSetup() {
     applyButton.disabled = true;
     const label = applyButton.textContent;
     applyButton.textContent = t('setup.applying');
+    showSetupApplyResult('busy', esc(t('setup.applying')));
+    // The previous run's "now launch" line must not survive a failed write, or a rejected path still reads
+    // like a finished setup.
+    const nextLine = document.getElementById('setup-next');
+    if (nextLine) nextLine.textContent = '';
     try {
       const result = await api('/setup/apply', {
         method: 'POST',
@@ -3774,10 +4003,20 @@ async function renderSetup() {
       // The server now knows the path, so /setup's own probe is authoritative again.
       state.setupProbe = null;
       await renderSetup();
+      showSetupApplyResult(
+        'ok',
+        '✔ ' + esc(t('setup.done')) + ' · ' + esc(setupRegionLabel(result.region || state.setupRegion)) +
+          ' · <span class="mono">' + esc(result.game_path || pathInput.value) + '</span>'
+      );
       const next = document.getElementById('setup-next');
       if (next) {
-        const steps = (result.next_step_codes && result.next_step_codes.length
-          ? result.next_step_codes.map((code) => t('setup.next.' + code))
+        // A first-run server always lists "patch_dir"; once /setup reports the DLL on disk that line is stale
+      // and reads like the apply just failed, so drop it here too (older servers still send the code).
+      const codes = (result.next_step_codes || []).filter(
+        (code) => !(code === 'patch_dir' && state.setupData && state.setupData.patch_present)
+      );
+      const steps = ((result.next_step_codes || []).length
+          ? codes.map((code) => t('setup.next.' + code))
           : result.next_steps || []
         )
           .map((step) => esc(step))
@@ -3794,6 +4033,7 @@ async function renderSetup() {
       if (error.body && error.body.probe) {
         checksBox.innerHTML = setupChecks(error.body.probe);
       }
+      showSetupApplyResult('err', '✗ ' + esc(setupErrorText(error)));
       reportError(error);
       applyButton.disabled = false;
       applyButton.textContent = label;
@@ -3907,6 +4147,395 @@ function formatRange(startUnix, endUnix) {
   return formatDate(startUnix) + ' → ' + formatDate(endUnix);
 }
 
+// ---------------------------------------------------------------------------------------------
+// mod manager
+// ---------------------------------------------------------------------------------------------
+
+function formatBytes(bytes) {
+  const n = Number(bytes || 0);
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(2) + ' MB';
+  return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+}
+
+function modMatchLabel(method) {
+  if (!method || method === 'none') return '';
+  return method
+    .split(',')
+    .map((part) => {
+      const key = 'mods.match.' + part.trim();
+      const label = t(key);
+      return label === key ? part.trim() : label;
+    })
+    .join(' · ');
+}
+
+function uploadModFile(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/mods/import?lang=' + encodeURIComponent(state.lang));
+    xhr.setRequestHeader('Authorization', 'Bearer ' + state.token);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+    xhr.onload = () => {
+      let data = null;
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch (e) {
+        data = { message: xhr.responseText };
+      }
+      if (xhr.status === 401) {
+        state.token = '';
+        localStorage.removeItem(TOKEN_KEY);
+        showLogin(t('login.invalid'));
+        reject(new Error('unauthorized'));
+        return;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data);
+        return;
+      }
+      const err = new Error((data && (data.message || data.code)) || ('HTTP ' + xhr.status));
+      err.status = xhr.status;
+      err.body = data;
+      reject(err);
+    };
+    xhr.onerror = () => reject(new Error('network error'));
+    const form = new FormData();
+    form.append('file', file, file.name);
+    xhr.send(form);
+  });
+}
+
+function renderModCard(project) {
+  const statusClass = !project.installed
+    ? 'missing'
+    : project.partial
+      ? 'partial'
+      : project.enabled
+        ? 'enabled'
+        : '';
+
+  const statusPill = !project.installed
+    ? '<span class="pill muted">' + esc(t('mods.status.notInstalled')) + '</span>'
+    : project.partial
+      ? '<span class="pill warn">' + esc(t('mods.status.partial')) + '</span>'
+      : project.enabled
+        ? '<span class="pill ok">' + esc(t('mods.status.enabled')) + '</span>'
+        : '<span class="pill muted">' + esc(t('mods.status.disabled')) + '</span>';
+
+  const source = project.source || {};
+  const sourceHtml = source.url
+    ? '<a href="' + esc(source.url) + '" target="_blank" rel="noreferrer noopener">' +
+      esc(source.label || (source.type === 'github' ? 'GitHub' : source.url)) + '</a>'
+    : '<span>' + esc(source.label || source.type || 'local') + '</span>';
+
+  const matchLabel = modMatchLabel(project.match_method);
+  const files = project.files || [];
+  const conflicts = project.conflicts || [];
+  const online = project.online || {};
+
+  const actions = [];
+  if (project.installed) {
+    const nextEnabled = !project.enabled;
+    actions.push(
+      '<button class="' + (nextEnabled ? 'primary' : 'secondary') + '" data-mod-toggle="' + esc(project.id) + '" data-next="' + (nextEnabled ? '1' : '0') + '">' +
+      esc(nextEnabled ? t('mods.action.enable') : t('mods.action.disable')) + '</button>'
+    );
+    actions.push(
+      '<button class="ghost danger" data-mod-delete="' + esc(project.id) + '" data-name="' + esc(project.display_name || project.name) + '" data-count="' + esc(files.length) + '">' +
+      esc(t('mods.action.delete')) + '</button>'
+    );
+  }
+  if (online.configured || online.placeholder) {
+    actions.push(
+      '<button class="secondary" data-mod-download="' + esc(project.id) + '" data-placeholder="' + (online.configured ? '0' : '1') + '">' +
+      esc(online.configured ? t('mods.action.download') : t('mods.action.downloadPlaceholder')) + '</button>'
+    );
+  }
+
+  const alerts = [];
+  if (project.has_encrypted_pak) {
+    alerts.push('<div class="mod-alert bad">' + esc(t('mods.encryptedWarn')) + '</div>');
+  } else if (project.has_invalid_pak) {
+    alerts.push('<div class="mod-alert bad">' + esc(t('mods.invalidWarn')) + '</div>');
+  }
+  conflicts.forEach((c) => {
+    const samples = (c.sample_paths || []).slice(0, 3).join(', ');
+    alerts.push(
+      '<div class="mod-alert">' + esc(t('mods.conflictWarn', c.with_project_name, c.overlap_count, samples)) + '</div>'
+    );
+  });
+
+  const fileRows = files
+    .map((f) => {
+      const st = f.enabled
+        ? '<span class="pill ok">' + esc(t('mods.status.enabled')) + '</span>'
+        : '<span class="pill muted">' + esc(t('mods.status.disabled')) + '</span>';
+      const mountInfo = f.pak_valid
+        ? 'v' + esc(f.pak_version) + ' · ' + esc(f.mount_point || '—')
+        : '<span class="warn-text">' + esc(f.parse_error || 'invalid') + '</span>';
+      const samples = (f.sample_paths || []).length
+        ? '<div class="sample-list mono">' + esc(f.sample_paths.slice(0, 4).join(' · ')) + '</div>'
+        : '';
+      return `
+        <tr>
+          <td class="mono">${esc(f.file_name)}${samples}</td>
+          <td>${st}</td>
+          <td class="mono">${esc(formatBytes(f.size_bytes))}</td>
+          <td class="mono">${esc(f.entry_count || 0)}</td>
+          <td class="mono">${mountInfo}</td>
+        </tr>`;
+    })
+    .join('');
+
+  const filesBlock = files.length
+    ? `<details class="mod-files">
+         <summary>${esc(t('mods.filesSummary', files.length, project.total_entries || 0))}</summary>
+         <table>
+           <thead><tr>
+             <th>${esc(t('mods.th.file'))}</th>
+             <th>${esc(t('mods.th.state'))}</th>
+             <th>${esc(t('mods.th.size'))}</th>
+             <th>${esc(t('mods.th.entries'))}</th>
+             <th>${esc(t('mods.th.mount'))}</th>
+           </tr></thead>
+           <tbody>${fileRows}</tbody>
+         </table>
+       </details>`
+    : '';
+
+  return `
+    <div class="mod-card ${statusClass}">
+      <div class="mod-card-head">
+        <div class="mod-card-title">
+          <h4>${esc(project.display_name || project.name)}</h4>
+          ${statusPill}
+          ${project.unlocks_retired_dlc_eras ? '<span class="pill">' + esc(t('mods.unlocksDlc14')) + '</span>' : ''}
+          ${matchLabel ? '<span class="pill muted">' + esc(matchLabel) + '</span>' : ''}
+        </div>
+        <div class="mod-card-actions">${actions.join('')}</div>
+      </div>
+      <div class="mod-card-meta">
+        <span>ID: <span class="mono">${esc(project.name || project.id)}</span></span>
+        <span>${sourceHtml}</span>
+        ${project.version ? '<span>v' + esc(project.version) + '</span>' : ''}
+        ${project.installed ? '<span>' + esc(formatBytes(project.total_size_bytes)) + ' · ' + esc(files.length) + ' pak</span>' : ''}
+      </div>
+      ${project.description ? '<p class="mod-card-desc">' + esc(project.description) + '</p>' : ''}
+      ${alerts.join('')}
+      ${filesBlock}
+    </div>`;
+}
+
+async function renderMods() {
+  setActiveTab('mods');
+  const data = await api('/mods?lang=' + encodeURIComponent(state.lang));
+  const snap = data.snapshot || {};
+  const download = data.download || { state: 'idle' };
+
+  if (!snap.ready) {
+    view.innerHTML = `
+      <h2>${esc(t('mods.title'))}</h2>
+      <div class="callout info">
+        <span>${esc(t('mods.setupRequired'))}</span>
+        <a class="link-btn" href="#/setup">${esc(t('mods.gotoSetup'))}</a>
+      </div>
+    `;
+    return;
+  }
+
+  const projects = snap.projects || [];
+  const presets = projects.filter((p) => p.preset);
+  const customs = projects.filter((p) => !p.preset);
+  const installedProjects = projects.filter((p) => p.installed);
+  const enabledProjects = installedProjects.filter((p) => p.enabled);
+  const ignored = snap.ignored_files || [];
+  const dlActive = download && (download.state === 'checking' || download.state === 'downloading' || download.state === 'installing');
+  let dlBannerHtml = '<div id="mod-dl-banner"></div>';
+  if (dlActive) {
+    const pct = download.total_bytes > 0 ? Math.min(100, Math.round((download.bytes / download.total_bytes) * 100)) : 0;
+    const sizeInfo = download.total_bytes > 0
+      ? ' (' + formatBytes(download.bytes || 0) + ' / ' + formatBytes(download.total_bytes) + ', ' + pct + '%)'
+      : (download.bytes > 0 ? ' (' + formatBytes(download.bytes) + ')' : '');
+    const hostInfo = download.host ? ' · ' + download.host : '';
+    dlBannerHtml = `
+      <div class="callout info" id="mod-dl-banner" style="flex-direction:column;align-items:stretch;gap:6px;">
+        <span>${esc(t('mods.download.running', download.project_id, (download.message || download.state) + sizeInfo + hostInfo))}</span>
+        <div class="mod-progress"><span style="width:${pct}%"></span></div>
+      </div>`;
+  } else if (download && download.state === 'done' && download.project_id) {
+    dlBannerHtml = '<div class="callout ok" id="mod-dl-banner"><span>' + esc(t('mods.download.done', download.project_id, download.message || '')) + '</span></div>';
+  } else if (download && download.state === 'failed' && download.project_id) {
+    dlBannerHtml = '<div class="callout warn" id="mod-dl-banner"><span>' + esc(t('mods.download.failed', download.project_id, download.message || '')) + '</span></div>';
+  }
+
+  view.innerHTML = `
+    <div class="setup-row" style="justify-content:space-between;">
+      <h2 style="margin:0;">${esc(t('mods.title'))}</h2>
+      <button id="mod-rescan" class="secondary">${esc(t('mods.rescan'))}</button>
+    </div>
+    ${snap.game_running ? '<div class="callout warn">' + esc(t('mods.gameRunning')) + '</div>' : ''}
+    ${dlBannerHtml}
+    <div class="cards">
+      <div class="card"><div class="card-label">${esc(t('mods.card.files'))}</div><div class="card-value">${esc(installedProjects.length)}</div></div>
+      <div class="card"><div class="card-label">${esc(t('mods.card.enabled'))}</div><div class="card-value">${esc(enabledProjects.length)} / ${esc(installedProjects.length)}</div></div>
+      <div class="card"><div class="card-label">${esc(t('mods.card.size'))}</div><div class="card-value small">${esc(formatBytes(snap.total_size_bytes || 0))}</div></div>
+      <div class="card"><div class="card-label">${esc(t('mods.card.dlc14'))}</div><div class="card-value small">${esc(snap.dlc14_unlocked ? t('mods.dlc14.unlocked') : t('mods.dlc14.locked'))}</div></div>
+    </div>
+
+    <table class="kv">
+      <tr><th>${esc(t('mods.dir.game'))}</th><td class="mono">${esc(snap.game_mods_dir || '—')}</td></tr>
+    </table>
+
+    <label class="mod-dropzone" id="mod-dropzone">
+      <input id="mod-file-input" type="file" accept=".pak,.zip">
+      <div class="mod-drop-title" id="mod-drop-title">${esc(t('mods.drop.title'))}</div>
+      <div class="mod-drop-sub" id="mod-drop-sub">${esc(t('mods.drop.sub'))}</div>
+      <div class="mod-progress hidden" id="mod-progress"><span id="mod-progress-bar" style="width:0%"></span></div>
+    </label>
+
+    <h3 class="section">${esc(t('mods.section.presets'))}</h3>
+    <div class="mod-list">${presets.map(renderModCard).join('')}</div>
+
+    <h3 class="section">${esc(t('mods.section.custom'))}</h3>
+    <div class="mod-list">
+      ${customs.length ? customs.map(renderModCard).join('') : '<p class="note">' + esc(t('mods.section.customEmpty')) + '</p>'}
+    </div>
+
+    ${ignored.length ? '<p class="note mono">' + esc(t('mods.ignored', ignored.join(', '))) + '</p>' : ''}
+  `;
+
+  document.getElementById('mod-rescan').onclick = async () => {
+    try {
+      await api('/mods/scan?lang=' + encodeURIComponent(state.lang), { method: 'POST', body: {} });
+      await renderMods();
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const dropzone = document.getElementById('mod-dropzone');
+  const fileInput = document.getElementById('mod-file-input');
+  const dropTitle = document.getElementById('mod-drop-title');
+  const progressBox = document.getElementById('mod-progress');
+  const progressBar = document.getElementById('mod-progress-bar');
+
+  const handleFile = async (file) => {
+    if (!file) return;
+    const lower = (file.name || '').toLowerCase();
+    if (!lower.endsWith('.pak') && !lower.endsWith('.zip')) {
+      toast(t('mods.importUnsupported'), true);
+      return;
+    }
+    progressBox.classList.remove('hidden');
+    progressBar.style.width = '0%';
+    dropTitle.textContent = t('mods.uploading', file.name, 0);
+    try {
+      const result = await uploadModFile(file, (pct) => {
+        progressBar.style.width = pct + '%';
+        dropTitle.textContent = pct >= 100 ? t('mods.importing') : t('mods.uploading', file.name, pct);
+      });
+      toast(t('mods.importOk', result.message || file.name));
+      await renderMods();
+    } catch (error) {
+      reportError(error);
+      await renderMods();
+    }
+  };
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files && fileInput.files[0]) handleFile(fileInput.files[0]);
+    fileInput.value = '';
+  });
+  dropzone.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    dropzone.classList.add('dragover');
+  });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone.addEventListener('drop', (event) => {
+    event.preventDefault();
+    dropzone.classList.remove('dragover');
+    const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+
+  view.querySelectorAll('[data-mod-toggle]').forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.modToggle;
+      const enable = btn.dataset.next === '1';
+      btn.disabled = true;
+      try {
+        await api('/mods/toggle?lang=' + encodeURIComponent(state.lang), {
+          method: 'POST',
+          body: { id: id, enabled: enable }
+        });
+        toast(enable ? t('mods.toggledOn', id) : t('mods.toggledOff', id));
+        await renderMods();
+      } catch (error) {
+        reportError(error);
+        btn.disabled = false;
+      }
+    };
+  });
+
+  view.querySelectorAll('[data-mod-delete]').forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.modDelete;
+      const name = btn.dataset.name || id;
+      const count = btn.dataset.count || '0';
+      if (!confirm(t('mods.confirmDelete', name, count))) return;
+      btn.disabled = true;
+      try {
+        await api('/mods/delete?lang=' + encodeURIComponent(state.lang), {
+          method: 'POST',
+          body: { id: id }
+        });
+        toast(t('mods.deleted', name));
+        await renderMods();
+      } catch (error) {
+        reportError(error);
+        btn.disabled = false;
+      }
+    };
+  });
+
+  view.querySelectorAll('[data-mod-download]').forEach((btn) => {
+    if (dlActive) btn.disabled = true;
+    btn.onclick = async () => {
+      const id = btn.dataset.modDownload;
+      if (btn.dataset.placeholder === '1') {
+        toast(t('mods.download.placeholderTip'));
+        return;
+      }
+      btn.disabled = true;
+      try {
+        await api('/mods/download?lang=' + encodeURIComponent(state.lang), {
+          method: 'POST',
+          body: { id: id }
+        });
+        await renderMods();
+      } catch (error) {
+        reportError(error);
+        btn.disabled = false;
+      }
+    };
+  });
+
+  if (dlActive) {
+    clearTimeout(renderMods.pollTimer);
+    renderMods.pollTimer = setTimeout(() => {
+      if (location.hash.replace(/^#\/?/, '').split('/')[0] === 'mods') {
+        renderMods().catch(reportError);
+      }
+    }, 1500);
+  }
+}
+
 function reportError(error) {
   if (error && error.message === 'unauthorized') return;
   // Server-raised setup failures arrive as a code plus a Chinese sentence. Prefer the translated code and
@@ -3932,6 +4561,7 @@ async function route() {
     else if (parts[0] === 'accounts') await renderAccounts(parts[1] ? Number(parts[1]) : undefined);
     else if (parts[0] === 'players') await renderPlayer(Number(parts[1] || 0));
     else if (parts[0] === 'replay') await renderReplay();
+    else if (parts[0] === 'mods') await renderMods();
     else if (parts[0] === 'console') await renderConsole();
     else await renderOverview();
   } catch (error) {

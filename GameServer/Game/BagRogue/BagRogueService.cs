@@ -44,12 +44,34 @@ public static class BagRogueService
         DlcRuntimeOverrides.ToUnixSeconds(DlcRuntimeOverrides.ParseConfigTime(raw));
 
     /// <summary>
-    /// Picks the period to run. Every timelist window is historical (last one ended 2025-07-07), so the
-    /// fallback chain matters more than the containment test: window first, then the latest period that
-    /// has already started, then the highest id.
+    /// Picks the period to run. When a DLC era is pinned and owns a BagRogue period (e.g. DLC23 -> 1,
+    /// DLC26 -> 2, DLC28 -> 3), prefer that era's intersecting row; otherwise fall back to wall-clock
+    /// window, then the latest period that has already started, then the highest id.
     /// </summary>
+    public static BagRogueScheduleExcel? SelectEraSchedule()
+    {
+        var floor = DlcRuntimeOverrides.ActivationFloor();
+        if (floor <= 0)
+            return null;
+
+        var stop = DlcRuntimeOverrides.ActivationEraEnd();
+        foreach (var row in GameData.BagRogueScheduleData.Values.OrderBy(r => r.Id))
+        {
+            var start = Unix(row.Start);
+            var end = Unix(row.End);
+            if (DlcEraWindow.Intersects(floor, stop, start, end))
+                return row;
+        }
+
+        return null;
+    }
+
     public static BagRogueScheduleExcel? SelectSchedule(DateTime now)
     {
+        var eraRow = SelectEraSchedule();
+        if (eraRow != null)
+            return eraRow;
+
         var rows = GameData.BagRogueScheduleData.Values.OrderBy(row => row.Id).ToList();
         if (rows.Count == 0)
             return null;
@@ -73,9 +95,13 @@ public static class BagRogueService
 
     public static BagRogueScheduleExcel? CurrentSchedule => SelectSchedule(DateTime.Now);
 
-    /// <summary>Period id the client should treat as current; falls back to the config when unset.</summary>
+    /// <summary>Period id the client should treat as current; era-owned period wins when pinned.</summary>
     public static uint ScheduleId(PlayerInstance player)
     {
+        var eraRow = SelectEraSchedule();
+        if (eraRow != null)
+            return eraRow.Id;
+
         var stored = player.Attributes.GetValue(Gid, AttrIds.BagRogue.ActivitySid);
         return stored != 0 ? stored : CurrentSchedule?.Id ?? 0;
     }

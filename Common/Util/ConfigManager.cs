@@ -27,6 +27,49 @@ public static class ConfigManager
     }
 
     /// <summary>
+    ///     Config.Local.json is merged over Config.json on every <see cref="LoadConfig" /> call, so a value
+    ///     written only into Config.json is invisible the moment the machine has a local override - the
+    ///     wizard would report "applied", then launch whatever path the local file still names. The setup
+    ///     flow therefore mirrors the loader answers it just saved into the local file as well. Nothing is
+    ///     created when the file does not exist: without overrides Config.json alone is authoritative.
+    /// </summary>
+    /// <returns>True when the local file was rewritten, false when there was nothing to mirror into.</returns>
+    public static bool MirrorLoaderToLocal()
+    {
+        if (!File.Exists(LocalConfigFilePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            var root = JObject.Parse(File.ReadAllText(LocalConfigFilePath));
+            var local = root["Loader"] as JObject ?? new JObject();
+            local["Region"] = Config.Loader.Region;
+            local["GamePath"] = Config.Loader.GamePath;
+            local["InstallPath"] = Config.Loader.InstallPath;
+            local["UserDir"] = Config.Loader.UserDir;
+            local["Arguments"] = new JArray(Config.Loader.Arguments);
+            local["PatchPaths"] = new JArray(Config.Loader.PatchPaths);
+            local["SetAllProxy"] = Config.Loader.SetAllProxy;
+            local["ManageCnHosts"] = Config.Loader.ManageCnHosts;
+            local["CnLaunchMode"] = Config.Loader.CnLaunchMode;
+            root["Loader"] = local;
+
+            SaveData(root, LocalConfigFilePath);
+            Logger.Info($"[setup] mirrored loader overrides into {LocalConfigFilePath}");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // A malformed local file must not fail the wizard: the config is already saved, and the next
+            // launch will simply keep using whatever that file parses to.
+            Logger.Warn($"[setup] could not mirror loader overrides into {LocalConfigFilePath}: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
     ///     Reads the configured language straight out of Config.json (with the Config.Local.json override
     ///     applied) without touching <see cref="Config" />, so the boot banner can already be localized
     ///     before <see cref="LoadConfig" /> runs. Returns null when neither file carries a usable value.

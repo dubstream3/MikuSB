@@ -158,14 +158,17 @@ public static class RogueService
     }
 
     // (25,9999) is a plain decimal timestamp string; tonumber() is all the client does with it.
+    // The value is compared against DLC_Logic.GetCurConf().nEnterStartTime/nCloseEndTime, which the
+    // era patching moves to the served window, so it must stay "now" and be refreshed on every login:
+    // an old value (e.g. the 2023 activity midpoint) makes the DLC1 panel take the Launch branch and
+    // load the plot level Dlc1Task02, which this client build no longer ships.
     public static void SeedOpenStory(PlayerInstance player, RogueActivityExcel act, NtfSyncPlayer? sync)
     {
-        if (!string.IsNullOrWhiteSpace(ReadString(player, AttrIds.Rogue.OpenStorySid)))
+        var nowUnix = DlcRuntimeOverrides.ToUnixSeconds(DateTime.Now);
+        if (long.TryParse(ReadString(player, AttrIds.Rogue.OpenStorySid), out var stored) && stored == nowUnix)
             return;
 
-        var start = RogueJson.ToUnix(act.Start);
-        var end = RogueJson.ToUnix(act.End);
-        var fake = start > 0 && end > start ? start + (end - start) / 2 : DlcRuntimeOverrides.ToUnixSeconds(DateTime.Now);
+        var fake = nowUnix;
         var attr = player.Attributes.SetString(AttrIds.Rogue.Gid, AttrIds.Rogue.OpenStorySid,
             fake.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (sync != null)

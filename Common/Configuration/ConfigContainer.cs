@@ -76,6 +76,7 @@ public class PathConfig
     public string HandbookPath { get; set; } = "Config/Handbook";
     public string LogPath { get; set; } = "Config/Logs";
     public string DataPath { get; set; } = "Config/Data";
+    public string ModPath { get; set; } = "mod";
 }
 
 public class ServerOption
@@ -104,6 +105,16 @@ public class ServerOption
     /// past once an activity period has ended. 0 disables the override.
     /// </summary>
     public uint PinDlcActivityId { get; set; } = 0;
+
+    /// <summary>
+    /// Allows <see cref="PinDlcActivityId"/> to name a retired era (1-4).
+    /// Those eras were withdrawn because their client UI/meta assets left the resource packs, so the
+    /// server kept seeding era attributes for a page the client could not draw. A mod pak that
+    /// restores the era's assets (UI/UMG/DLCn) makes serving them meaningful again: the dlc_activities
+    /// row and every window derived from it are still complete. Off by default, because with the
+    /// stock client the page comes up empty.
+    /// </summary>
+    public bool ServeRetiredDlcEras { get; set; } = false;
 
     /// <summary>
     /// Debug convenience: maps every CN (jinshan) SDK login to this single account key,

@@ -1,3 +1,5 @@
+using MikuSB.Util;
+
 namespace MikuSB.Data;
 
 /// <summary>
@@ -18,13 +20,26 @@ public static class DlcEraPolicy
     /// <summary>Ids that are no longer served, in ascending order.</summary>
     public static IReadOnlyList<uint> Retired => retired;
 
-    /// <summary>True when <paramref name="id"/> must not be served (0, the "no era" id, is never retired).</summary>
+    /// <summary>
+    /// Optional runtime probe wired by the mod manager: returns true when the DLC 1-4 extension pak
+    /// is present and enabled in the game's <c>Game\Content\Paks\mods</c> folder. Kept as a delegate
+    /// so <c>Common</c> stays free of any dependency on <c>SdkServer</c>.
+    /// </summary>
+    public static Func<bool>? IsRetiredErasModEnabled { get; set; }
+
+    /// <summary>
+    /// True when <paramref name="id"/> must not be served (0, the "no era" id, is never retired).
+    /// <see cref="Configuration.ServerOption.ServeRetiredDlcEras"/> or an enabled DLC 1-4 mod pak
+    /// lifts the refusal; the list itself stays, so the admin panel and the "/dlc" reply still report
+    /// which eras are stock-withdrawn.
+    /// </summary>
     public static bool IsRetired(uint id)
     {
         foreach (var retiredId in retired)
         {
             if (retiredId == id)
-                return true;
+                return !(ConfigManager.Config.ServerOption.ServeRetiredDlcEras
+                         || (IsRetiredErasModEnabled?.Invoke() ?? false));
         }
 
         return false;

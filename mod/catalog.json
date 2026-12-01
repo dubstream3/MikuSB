@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "mods": [
+    {
+      "id": "dlc1-4-extend",
+      "name": "DLC1-4-Extend",
+      "display_name": {
+        "zh_CN": "DLC1-4 补充包",
+        "zh_TW": "DLC1-4 補充包",
+        "en_US": "DLC 1-4 Extension Pack"
+      },
+      "category": "dlc_extend",
+      "description": "Restores retired DLC 1-4 UI/level/fishing/DarkZone assets for 3.6 clients. Enabling this pack automatically unlocks DLC 1-4 era replay.",
+      "version": "DLC1-4",
+      "priority": 20,
+      "expected_file_count": 1,
+      "unlocks_retired_dlc_eras": true,
+      "source": {
+        "type": "github",
+        "url": "https://github.com/dubstream3/MikuSB-Resource/releases/tag/DLC1-4",
+        "repo": "dubstream3/MikuSB-Resource",
+        "label": "GitHub Release"
+      },
+      "online_download": {
+        "enabled": true,
+        "provider": "github",
+        "repo": "dubstream3/MikuSB-Resource",
+        "tag": "DLC1-4",
+        "release_url": "https://github.com/dubstream3/MikuSB-Resource/releases/tag/DLC1-4",
+        "asset_pattern": "^Patch_DLC1-4_Extend\\.pak$",
+        "download_url": "https://github.com/dubstream3/MikuSB-Resource/releases/download/DLC1-4/Patch_DLC1-4_Extend.pak",
+        "download_urls": [
+          "https://github.com/dubstream3/MikuSB-Resource/releases/download/DLC1-4/Patch_DLC1-4_Extend.pak"
+        ],
+        "placeholder_note": ""
+      },
+      "match": {
+        "file_patterns": [
+          "^Patch_DLC1-4_Extend.*\\.pak$",
+          "^MIKU_DLC14_.*\\.pak$"
+        ],
+        "exclude_file_patterns": [],
+        "content_any_patterns": [
+          "^Game/Content/UI/UMG/DLC[1-4]/",
+          "^Game/Content/Blueprints/LevelTask/Level/DLC[1-4]Level/",
+          "^Game/Content/Settings/dlc/dlc3/fishing/"
+        ],
+        "content_exclude_patterns": [],
+        "min_content_matches": 1
+      }
+    },
+    {
+      "id": "anti-amend",
+      "name": "Snowbreak-AnitAmend",
+      "display_name": {
+        "zh_CN": "反和谐补丁",
+        "zh_TW": "反和諧補丁",
+        "en_US": "Anti-Amend Patch"
+      },
+      "category": "anti_amend",
+      "description": "Snowbreak Anti-Amend multi-module pak suite (Basic / Model / 2D / Plot / Scene / House / Login). Managed as a single toggle.",
+      "version": "2026-12-01",
+      "priority": 30,
+      "expected_file_count": 7,
+      "unlocks_retired_dlc_eras": false,
+      "source": {
+        "type": "github",
+        "url": "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/tag/AntiAmend-2026-12-01-19-16-25",
+        "repo": "dubstream3/Snowbreak-AnitAmend",
+        "label": "GitHub Release"
+      },
+      "online_download": {
+        "enabled": true,
+        "provider": "github",
+        "repo": "dubstream3/Snowbreak-AnitAmend",
+        "tag": "AntiAmend-2026-12-01-19-16-25",
+        "release_url": "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/tag/AntiAmend-2026-12-01-19-16-25",
+        "asset_pattern": "^Patch_Xpand_AntiAmend_.*_P\\.pak$",
+        "download_url": "",
+        "download_urls": [
+          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak",
+          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak",
+          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_House-Universal_100_P.pak",
+          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Login-Universal_100_P.pak",
+          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak",
+          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak",
+          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak"
+        ],
+        "placeholder_note": ""
+      },
+      "match": {
+        "file_patterns": [
+          "^Patch_Xpand_AntiAmend_(Basic|House|Login|Plot|Riki|Scene|2D|Model)-.*_P\\.pak$"
+        ],
+        "exclude_file_patterns": [
+          "ZDorm"
+        ],
+        "content_any_patterns": [
+          "^Game/Content/Script/Resource/ResourceAmend\\.lua$",
+          "^Game/Content/Spine/Hero/Girl\\d+",
+          "^Game/Content/Characters/Girl/girl\\d+.*_d\\.(uasset|uexp|ubulk)$",
+          "^Game/Content/Blueprints/House/Character/HouseCharacterTemplate\\.",
+          "^Game/Content/Plot/CgPlot/Login_Plots/",
+          "^Game/Content/Blueprints/Plot/Plots/",
+          "^Game/Content/Settings/riki/Riki\\.txt$",
+          "^Game/Content/Blueprints/Character/InteractionShow/"
+        ],
+        "content_exclude_patterns": [
+          "^Game/Content/Characters/Girl/girl\\d+_01[a-z]?/girl\\d+_01[a-z]?_body01_skm\\.",
+          "^Game/Content/UI/UMG/DLC[1-4]/",
+          "^Game/Content/Blueprints/LevelTask/Level/DLC[1-4]Level/"
+        ],
+        "min_content_matches": 1
+      }
+    }
+  ]
+}

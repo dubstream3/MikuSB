@@ -1,12 +1,15 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using MikuSB.Data;
 using MikuSB.SdkServer.Handlers;
 using MikuSB.SdkServer.Utils;
+using MikuSB.SdkServer.Utils.Mods;
 using MikuSB.Util;
 using System.Diagnostics;
 using System.Net;
@@ -44,6 +47,10 @@ public static class AdminPanelHost
         // would never generate one for the operator who has no token to present yet.
         _ = AdminToken.Current;
 
+        // Wire the DLC 1-4 mod probe before the panel or replay page answers any request.
+        DlcEraPolicy.IsRetiredErasModEnabled = ModManagerService.IsDlc1To4ModActive;
+        ModManagerService.Initialize();
+
         try
         {
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -53,7 +60,18 @@ public static class AdminPanelHost
             builder.Logging.ClearProviders();
 
             // Explicit URL: keeps Kestrel off the ASPNETCORE_URLS default and off every HTTPS endpoint.
+            // Lift the default 30 MB body cap so web mod uploads (200+ MB paks/zips) stream cleanly on loopback.
             builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
+            builder.WebHost.ConfigureKestrel(options =>
+            {
+                options.Limits.MaxRequestBodySize = null;
+            });
+
+            builder.Services.Configure<FormOptions>(options =>
+            {
+                options.MultipartBodyLengthLimit = long.MaxValue;
+                options.ValueLengthLimit = int.MaxValue;
+            });
 
             builder.Services.AddControllers()
                 .AddApplicationPart(typeof(AdminApiController).Assembly)
@@ -266,4 +284,3 @@ public static class AdminPanelHost
         }
     }
 }
-

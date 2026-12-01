@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using MikuSB.Data;
 using MikuSB.GameServer.Game.Achievement;
 using MikuSB.GameServer.Game.Chess;
+using MikuSB.GameServer.Game.Dlc;
 using MikuSB.Proto;
 using MikuSB.Util;
 
@@ -22,6 +23,33 @@ public class RichmanLogic_CheckOpenAct : CallGSHandler
 {
     protected override Task<CallGSResult> HandleAsync(CallGSContext context, string param)
     {
+        // DLC 3's 大富翁 is chess.txt row 2 (umg_dlc3_main.lua:75 reads ChessLogic.tbTimeConf[2] and
+        // RichmanLogic.lua:418-419 only accepts nId 2 or 4). Login seeds (12,0) with the newest dated
+        // row - 4 since 2026 - so without pinning slot 2 the board would answer GetOpenID() 4 and run on
+        // the 2025 window the client no longer shows. The attribute rides on the same reply for the same
+        // reason ChessLogic_CheckOpenAct does it.
+        if (DlcRuntimeOverrides.EffectiveDlcId == 3)
+        {
+            var player3 = context.Connection.Player;
+            var sync3 = new NtfSyncPlayer();
+            if (player3 != null && player3.Attributes.GetValue(AttrIds.Chess.Gid, AttrIds.Chess.ActivitySid) != 2u)
+            {
+                var attr3 = player3.Attributes.Set(AttrIds.Chess.Gid, AttrIds.Chess.ActivitySid, 2u);
+                player3.Attributes.SyncTo(sync3, attr3);
+            }
+
+            var (start, stop) = DlcRuntimeOverrides.Window();
+            Logger.GetByClassName().Info($"Opening richman slot 2 of DLC 3 for uid={player3?.Uid}.");
+
+            return Task.FromResult(CallGSResult.Ok(new JsonObject
+            {
+                ["bOpen"] = true,
+                ["nId"] = 2u,
+                ["nBeginTime"] = start,
+                ["nEndTime"] = stop
+            }, sync3));
+        }
+
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var row = ChessActivityService.SelectActivity(DateTime.Now, 4, 2);
         if (row == null || row.Id is not (2 or 4))

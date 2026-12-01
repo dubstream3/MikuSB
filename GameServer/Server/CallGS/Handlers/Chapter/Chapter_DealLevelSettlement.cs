@@ -18,6 +18,7 @@ using MikuSB.GameServer.Server.CallGS.Handlers.Activity;
 using MikuSB.GameServer.Server.CallGS.Handlers.Rogue3D;
 using MikuSB.GameServer.Server.CallGS.Handlers.Tower;
 using MikuSB.GameServer.Server.CallGS.Handlers.VirCapture;
+using MikuSB.GameServer.Server.CallGS.Handlers.DarkZone;
 using MikuSB.GameServer.Server.CallGS.Handlers.Defend;
 using MikuSB.GameServer.Server.CallGS.Handlers.Online;
 using MikuSB.GameServer.Server.CallGS.Handlers.Repression;
@@ -334,6 +335,14 @@ public class Chapter_DealLevelSettlement : CallGSHandler<DealLevelSettlementPara
         if (string.Equals(sCmd, "OnlineTraining_LevelSettlement", StringComparison.Ordinal))
         {
             return await OnlineTrainingLevelSettlement.HandleSettlementAsync(player, tbParam);
+        }
+
+        // 探索大世界 (DarkZone) task-completion checkpoints go through Reconnect.Send_SettleInfo
+        // (DarkZone.lua:2067 -> DarkZone.FinishTask:2105). Without this branch, the checkpoint
+        // only echoed back without persisting tbData or granting newly triggered point/task drops.
+        if (string.Equals(sCmd, "DarkZone_SaveFightData", StringComparison.Ordinal))
+        {
+            return await DarkZone_Handlers.SaveFightDataAsync(player, tbParam);
         }
 
         return (tbParam?.DeepClone() ?? new JsonObject(), null);

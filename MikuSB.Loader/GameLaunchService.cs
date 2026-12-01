@@ -112,7 +112,7 @@ public static class GameLaunchService
         var workingDirectory = options.WorkingDirectory ?? Path.GetDirectoryName(options.GamePath)
             ?? throw new InvalidOperationException("Unable to determine working directory.");
 
-        var environment = BuildEnvironmentBlock(options.EnvironmentVariables);
+        var environment = BuildEnvironmentBlock(ResolveChildEnvironment(options.EnvironmentVariables, injectPatch));
         try
         {
             if (!CreateProcessW(
@@ -235,6 +235,62 @@ public static class GameLaunchService
         var parts = new List<string> { Quote(exePath) };
         parts.AddRange(gameArgs.Select(Quote));
         return string.Join(' ', parts);
+    }
+
+    /// <summary>
+    ///     Every proxy variable a child process may read, in both spellings: libcurl and the Windows CRT
+    ///     accept either case, and the SDK ships libcurl.
+    /// </summary>
+    private static readonly string[] ProxyEnvironmentVariables =
+    [
+        "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+        "http_proxy", "https_proxy", "all_proxy", "no_proxy"
+    ];
+
+    /// <summary>
+    ///     Owns the proxy environment of the game process instead of letting it inherit whatever the launcher
+    ///     was started with. The patch redirects the SDK domains by hooking getaddrinfo/connect, and any proxy
+    ///     defeats that hook: the proxy resolves the hostname on its own side (socks5h) or at least connects on
+    ///     behalf of the client, so the request never reaches this machine, and when the proxy is not running
+    ///     the client simply reports "Request [/getGameConfig] fail: code = -2" and shows "Get login config
+    ///     fail". That happens whenever a host shell exports HTTP_PROXY/HTTPS_PROXY=http://127.0.0.1:<port>:
+    ///     the launcher passes it on, and every SDK call leaves through the proxy before the patch can
+    ///     redirect it. A patch-less launch is the one case that still wants a proxy, because then nothing
+    ///     redirects the domains and the official SDK is the only answer.
+    /// </summary>
+    private static Dictionary<string, string> ResolveChildEnvironment(
+        IReadOnlyDictionary<string, string> configured, bool injectPatch)
+    {
+        var variables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in configured)
+            variables[pair.Key] = pair.Value;
+
+        foreach (var name in ProxyEnvironmentVariables)
+            variables[name] = string.Empty;
+
+        var config = ConfigManager.Config;
+        var cnRegion = string.Equals(config.Loader.Region, "cn", StringComparison.OrdinalIgnoreCase);
+        if (!cnRegion && config.Loader.SetAllProxy && config.Proxy.Enabled)
+        {
+            // The global line is served through this machine's own SOCKS listener (Proxy/ProxyServer.cs): it
+            // rewrites the SDK hosts to 127.0.0.1 and keeps one port map (893 -> 31443, everything else as
+            // is), which is what makes the international client's config and login requests land on the local
+            // SDK server. socks5h resolves the name on the proxy side, and here that is exactly right - the
+            // proxy is ours. An operator's own HTTP proxy is a different story and is why everything is
+            // cleared above: it would forward the real name to the official service instead.
+            variables.Remove("NO_PROXY");
+            variables["ALL_PROXY"] = $"socks5h://127.0.0.1:{config.Proxy.Port}";
+            Logger.Info($"Child ALL_PROXY set to socks5h://127.0.0.1:{config.Proxy.Port}" +
+                        (injectPatch ? " (patch injected for the game server redirect)." : "."));
+        }
+        else
+        {
+            // CN, or ALL_PROXY turned off: hosts entries / the injected DLL do the redirect, and a proxy
+            // would undo them (see the comment on ProxyEnvironmentVariables).
+            Logger.Info("Child proxy environment cleared: the redirect is done by hosts or the injected patch.");
+        }
+
+        return variables;
     }
 
     private static IntPtr BuildEnvironmentBlock(IReadOnlyDictionary<string, string> variables)
@@ -457,14 +513,10 @@ public sealed class LaunchOptions
         gameArgs = EnsureUserDirArgument(gameArgs, serverBaseDirectory);
         PersistResolvedArgumentsIfChanged(config, gameArgs);
 
+        // Proxy variables are owned by Launch, not by this method: with the patch injected they must all be
+        // cleared (see ResolveChildEnvironment), and only a patch-less launch is allowed to hand the client
+        // ALL_PROXY. Deciding here would mean deciding before it is known whether a patch loads.
         var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        // The CN client is redirected at the DNS layer: hosts entries, or the injected DLL rewriting
-        // getaddrinfo/connect. Handing it ALL_PROXY would undo both. socks5h resolves the name inside the
-        // proxy and forwards the request to the real server, so every SDK call would leave this machine and
-        // come back with the official answer (the login screen then shows the channel QR code again).
-        var cnRegion = string.Equals(config.Loader.Region, "cn", StringComparison.OrdinalIgnoreCase);
-        if (!cnRegion && config.Loader.SetAllProxy && config.Proxy.Enabled)
-            env["ALL_PROXY"] = $"socks5h://127.0.0.1:{config.Proxy.Port}";
 
         if (string.IsNullOrWhiteSpace(gamePath))
             throw new InvalidOperationException("Loader.GamePath is not configured.");

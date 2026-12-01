@@ -5,6 +5,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 using MikuSB.Util;
 
 namespace MikuSB.SdkServer.Utils;
@@ -274,15 +275,42 @@ public static class SetupService
     }
 
     /// <summary>
-    /// Auto-detect for the wizard. Walks each ready fixed/removable drive two folders deep (and the usual
-    /// install roots) because a copy of the client normally sits at <c><game root>\data\game\...</c> — the
-    /// old one-level walk only ever found installs that happened to be <c>&lt;drive&gt;\&lt;folder&gt;\Game.exe</c>.
+    /// One auto-detected client: the exe to launch, the channel its install layout implies, and where it
+    /// was found (<c>steam</c> for a Steam library, <c>scan</c> for the bounded drive walk).
     /// </summary>
-    public static IReadOnlyList<string> Suggest()
+    public sealed record Candidate(string Path, string? Region, string Source);
+
+    /// <summary>
+    /// Auto-detect for the wizard. A Steam install sits four levels below the drive root
+    /// (<c>&lt;drive&gt;:\SteamLibrary\steamapps\common\SNOWBREAK</c>), so the bounded two-level walk can never
+    /// reach it - that is why the international client never appeared in the list. Steam libraries are
+    /// therefore resolved from the registry and <c>libraryfolders.vdf</c> first, and the drive walk is
+    /// kept for the standalone (CN launcher) layout, which does live within two levels.
+    /// </summary>
+    public static IReadOnlyList<Candidate> Suggest()
     {
-        var found = new List<string>();
+        var found = new List<Candidate>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Add(string exe, string source)
+        {
+            if (exe.Length == 0 || !seen.Add(exe))
+            {
+                return;
+            }
+
+            found.Add(new Candidate(exe, InferRegion(exe), source));
+        }
+
+        // Steam first: these are the installs the drive walk cannot offer at all.
+        foreach (var exe in SteamClientPaths())
+        {
+            Add(exe, "steam");
+        }
+
         // Bounded walk: a machine with a deep, crowded drive must not turn this into a minute-long request.
         var budget = 8000;
+        var scanned = new List<string>();
 
         foreach (var drive in DriveInfo.GetDrives())
         {
@@ -293,7 +321,7 @@ public static class SetupService
                     continue;
                 }
 
-                Collect(drive.RootDirectory.FullName, 2, found, ref budget);
+                Collect(drive.RootDirectory.FullName, 2, scanned, ref budget);
             }
             catch (Exception)
             {
@@ -303,10 +331,228 @@ public static class SetupService
 
         foreach (var root in UserInstallRoots())
         {
-            Collect(root, 2, found, ref budget);
+            Collect(root, 2, scanned, ref budget);
         }
 
-        return found.Distinct(StringComparer.OrdinalIgnoreCase).Take(16).ToList();
+        foreach (var exe in scanned)
+        {
+            Add(exe, "scan");
+        }
+
+        return found.Take(16).ToList();
+    }
+
+    /// <summary>
+    /// Which channel an install belongs to, judged by its layout alone: Steam keeps the client under
+    /// <c>steamapps\common</c>, the CN launcher one level down in <c>data\game</c>. Anything else is left
+    /// to the operator instead of guessing.
+    /// </summary>
+    public static string? InferRegion(string exe)
+    {
+        if (exe.Length == 0)
+        {
+            return null;
+        }
+
+        var path = exe.Replace('/', '\\');
+        if (path.Contains(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase))
+        {
+            return "global";
+        }
+
+        return path.Contains(@"\data\game\", StringComparison.OrdinalIgnoreCase) ? "cn" : null;
+    }
+
+    /// <summary>
+    /// Every client exe installed in a Steam library. The libraries come from the Steam install itself
+    /// (registry) and from <c>steamapps\libraryfolders.vdf</c>, which is where the extra drives are listed;
+    /// a few conventional folder names are probed as a fallback so a moved install still shows up.
+    /// </summary>
+    private static IEnumerable<string> SteamClientPaths()
+    {
+        foreach (var library in SteamLibraries())
+        {
+            var common = Path.Combine(library, "steamapps", "common");
+            IEnumerable<string> games;
+            try
+            {
+                games = Directory.EnumerateDirectories(common);
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+
+            foreach (var game in games)
+            {
+                string exe;
+                try
+                {
+                    exe = ResolveExe(game);
+                }
+                catch (Exception)
+                {
+                    continue;
+                }
+
+                if (exe.Length > 0 && File.Exists(exe))
+                {
+                    // A Steam library holds every installed game, and a few of them ship their own Game.exe.
+                    // Only an install whose layout matches the client we can launch belongs in the list.
+                    PathProbe probe;
+                    try
+                    {
+                        probe = Probe(exe);
+                    }
+                    catch (Exception)
+                    {
+                        continue;
+                    }
+
+                    if (probe.Valid)
+                    {
+                        yield return exe;
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Library roots (the folder that contains <c>steamapps</c>), deduplicated. Steam itself is a library,
+    /// so the install root is yielded before the extra drives its vdf names.
+    /// </summary>
+    private static IEnumerable<string> SteamLibraries()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var steam in SteamInstallRoots())
+        {
+            if (seen.Add(steam))
+            {
+                yield return steam;
+            }
+
+            foreach (var library in ReadLibraryFolders(Path.Combine(steam, "steamapps", "libraryfolders.vdf")))
+            {
+                if (seen.Add(library))
+                {
+                    yield return library;
+                }
+            }
+        }
+
+        // A library may live on a drive Steam no longer knows about (moved folder, second account). These
+        // are the names Steam itself suggests when it creates one, so the check stays cheap and bounded.
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            // Collected first: a yield cannot live inside a try that has a catch.
+            var guessed = new List<string>();
+            try
+            {
+                if (drive.DriveType is not (DriveType.Fixed or DriveType.Removable) || !drive.IsReady)
+                {
+                    continue;
+                }
+
+                var root = drive.RootDirectory.FullName;
+                foreach (var name in new[] { "SteamLibrary", "Steam", Path.Combine("Games", "SteamLibrary") })
+                {
+                    var library = Path.Combine(root, name);
+                    if (Directory.Exists(Path.Combine(library, "steamapps", "common")))
+                    {
+                        guessed.Add(library);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // A drive that refuses enumeration is simply not a candidate.
+            }
+
+            foreach (var library in guessed)
+            {
+                if (seen.Add(library))
+                {
+                    yield return library;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Steam's own install folder, read from the registry. The <c>WOW6432Node</c> hive is what a 32-bit
+    /// Steam writes even on a 64-bit system; both are tried, and the conventional Program Files path is
+    /// the fallback for installs whose registry entry was lost.
+    /// </summary>
+    private static IEnumerable<string> SteamInstallRoots()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            (RegistryKey Hive, string SubKey, string Value)[] sources =
+            [
+                (Registry.CurrentUser, @"Software\Valve\Steam", "SteamPath"),
+                (Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
+                (Registry.LocalMachine, @"SOFTWARE\Valve\Steam", "InstallPath")
+            ];
+
+            foreach (var (hive, subKey, value) in sources)
+            {
+                string? path = null;
+                try
+                {
+                    using var key = hive.OpenSubKey(subKey);
+                    path = key?.GetValue(value) as string;
+                }
+                catch (Exception)
+                {
+                    // A hive we may not read is not a reason to stop looking at the others.
+                }
+
+                if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
+                {
+                    yield return Path.GetFullPath(path);
+                }
+            }
+        }
+
+        var fallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam");
+        if (fallback.Length > 0 && Directory.Exists(Path.Combine(fallback, "steamapps")))
+        {
+            yield return fallback;
+        }
+    }
+
+    /// <summary>
+    /// Extra library roots out of <c>libraryfolders.vdf</c>. Both shapes carry the path as the second quoted
+    /// string (modern <c>"path" "&lt;drive&gt;:\\SteamLibrary"</c>, pre-2021 numbered <c>"1" "&lt;drive&gt;:\\SteamLibrary"</c>),
+    /// and the doubled backslashes are part of the VDF encoding, not of the path.
+    /// </summary>
+    private static IEnumerable<string> ReadLibraryFolders(string vdf)
+    {
+        string text;
+        try
+        {
+            text = File.ReadAllText(vdf);
+        }
+        catch (Exception)
+        {
+            yield break;
+        }
+
+        foreach (Match match in Regex.Matches(text, "\"(?:path|\\d+)\"\\s*\"([^\"]+)\""))
+        {
+            var library = match.Groups[1].Value.Replace("\\\\", "\\");
+            if (library.Length == 0 || !Directory.Exists(library))
+            {
+                continue;
+            }
+
+            if (Directory.Exists(Path.Combine(library, "steamapps", "common")))
+            {
+                yield return Path.GetFullPath(library);
+            }
+        }
     }
 
     // Folders that never hold a game install and are expensive (or noisy) to walk.
@@ -762,7 +1008,8 @@ exit 0
             "https://cbjq-content.xoyocdn.com/ob202307/launcher/jinshan/updates/3.6.0.exe",
             "3.6.0"),
         new("global", "loader",
-            "国际服：沿用上游 Loader 注入 MikuSB-Patch.dll + 本地 SOCKS5，面板只代填路径与启动参数。")
+            "国际服：沿用上游 Loader 注入 MikuSB-Patch.dll + 本地 SOCKS5，面板只代填路径与启动参数。",
+            "https://ssg-tx-os.amazingseasuncdn.com/ssglauncher/gp/Client/prod/Channel/SnowBreakOs/SeasunGameInstaller-SnowBreakOs-snowbreak.exe")
     ];
 
     /// <summary>Coerce a region name to a known one, defaulting to <c>global</c> when it is not <c>cn</c>.</summary>

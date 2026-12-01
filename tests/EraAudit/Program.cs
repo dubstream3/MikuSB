@@ -69,7 +69,7 @@ var eraPayloads = new (string Name, string Body)[]
 {
     ("GlobalTimeWindows", DlcClientPatches.GlobalTimeWindowsFor(floor, stop, 35)),
     ("ActivityFaceQuiet", DlcClientPatches.ActivityFaceQuietFor(floor, stop, 35)),
-    ("GachaTryWindows", DlcClientPatches.GachaTryWindowsFor(floor, stop, 35, new uint[] { 561, 576 })),
+    ("GachaTryWindows", DlcClientPatches.GachaTryWindowsFor(floor, stop, 35, new uint[] { 561, 576 }, new uint[] { 561, 576 })),
     ("GachaPoolWindows", DlcClientPatches.GachaPoolWindowsFor(floor, stop, 35)),
     ("IbshopWindows", DlcClientPatches.IbshopWindowsFor(floor, 35)),
     ("FarmWarWindows", DlcClientPatches.FarmWarWindowsFor(floor, 35)),
@@ -83,15 +83,18 @@ foreach (var (name, body) in eraPayloads)
         Check($"{name} rendered without '{bad}'", !body.Contains(bad));
 }
 
-var try35 = DlcClientPatches.GachaTryWindowsFor(floor, stop, 35, new uint[] { 561, 576 });
+var try35 = DlcClientPatches.GachaTryWindowsFor(floor, stop, 35, new uint[] { 561, 576 }, new uint[] { 561, 576 });
 Check("try payload injects id list", try35.Contains("local ids = {561,576}", StringComparison.Ordinal));
 Check("try payload injects id count", try35.Contains("local idcount = 2", StringComparison.Ordinal));
-Check("try payload gates the loop on the id set", try35.Contains("if idset[row.nId] then", StringComparison.Ordinal));
+Check("try payload injects group list", try35.Contains("local groups = {561,576}", StringComparison.Ordinal));
+Check("try payload injects group count", try35.Contains("local groupcount = 2", StringComparison.Ordinal));
+Check("try payload gates the loop on the id set", try35.Contains("if idset[row.nId] or (groupset[row.nGroupId] and row.sClass == [[gacha_try]]) then", StringComparison.Ordinal));
+Check("try payload builds the group set", try35.Contains("for _, gid in ipairs(groups) do groupset[gid] = true end", StringComparison.Ordinal));
 Check("try payload builds the id set from the sequence", try35.Contains("for _, id in ipairs(ids) do idset[id] = true end", StringComparison.Ordinal));
 Check("try payload rejects end==floor", try35.Contains("e ~= floor", StringComparison.Ordinal));
 Check("try payload rejects start==stop", try35.Contains("math.max(s, stop) == s then inside = false", StringComparison.Ordinal));
 
-var tryEmpty = DlcClientPatches.GachaTryWindowsFor(floor, stop, 35, Array.Empty<uint>());
+var tryEmpty = DlcClientPatches.GachaTryWindowsFor(floor, stop, 35, Array.Empty<uint>(), Array.Empty<uint>());
 Check("try payload with no ids is an empty table", tryEmpty.Contains("local ids = {}", StringComparison.Ordinal));
 Check("try payload with no ids has count 0", tryEmpty.Contains("local idcount = 0", StringComparison.Ordinal));
 
@@ -113,16 +116,23 @@ if (emitAt >= 0 && emitAt + 1 < args.Length)
     foreach (var (name, body) in eraPayloads)
         File.WriteAllText(Path.Combine(dir, name + ".lua"), body);
     File.WriteAllText(Path.Combine(dir, "GachaTryWindows.empty.lua"),
-        DlcClientPatches.GachaTryWindowsFor(floor, stop, 35, Array.Empty<uint>()));
+        DlcClientPatches.GachaTryWindowsFor(floor, stop, 35, Array.Empty<uint>(), Array.Empty<uint>()));
     File.WriteAllText(Path.Combine(dir, "IbshopWindows.off.lua"), DlcClientPatches.IbshopWindowsFor(0, 0));
     File.WriteAllText(Path.Combine(dir, "FarmWarWindows.off.lua"), DlcClientPatches.FarmWarWindowsFor(0, 0));
     File.WriteAllText(Path.Combine(dir, "GachaTryWindows.off.lua"),
-        DlcClientPatches.GachaTryWindowsFor(0, 0, 0, new uint[] { 561, 576 }));
+        DlcClientPatches.GachaTryWindowsFor(0, 0, 0, new uint[] { 561, 576 }, new uint[] { 561, 576 }));
     File.WriteAllText(Path.Combine(dir, "GlobalTimeWindows.off.lua"), DlcClientPatches.GlobalTimeWindowsFor(0, 0, 0));
     File.WriteAllText(Path.Combine(dir, "ActivityFaceQuiet.off.lua"), DlcClientPatches.ActivityFaceQuietFor(0, 0, 0));
     File.WriteAllText(Path.Combine(dir, "GachaPoolWindows.off.lua"), DlcClientPatches.GachaPoolWindowsFor(0, 0, 0));
     Console.WriteLine($"EraAudit: emitted {eraPayloads.Length + 7} payload(s) to {dir}");
 }
+
+// The trial roster is selected by client GroupId as well as by act id: the server resource table dates
+// DLC 35 rows 561..598 to a later rerun, so an era-intersection filter alone kept act 580 only.
+var roster = DlcClientPatches.GachaTryWindowsFor(floor, stop, 35, new uint[] { 580 }, new uint[] { 561, 576 });
+Check("GachaTryWindows carries the trial groups",
+    roster.Contains("local groupcount = 2", StringComparison.Ordinal) &&
+    roster.Contains("groupset[row.nGroupId]", StringComparison.Ordinal));
 
 var audit = DlcClientPatches.AuditEraPayloads();
 Check("AuditEraPayloads reports nothing", audit.Count == 0, string.Join("; ", audit));

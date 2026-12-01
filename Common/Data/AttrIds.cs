@@ -169,6 +169,18 @@ public static class AttrIds
         public const uint InnerGid = 17;
         public const uint ExploreMissionGroupId = 98;
         public const uint HandbookGroupId = 108;
+        /// <summary>DarkZone.InitDataOffset() re-bases the client's field sids by
+        /// DarkZoneData.NumData_Start (= 1), so the activity row that DarkZone.lua:479 GetTimeConf
+        /// reads back lives at sid 1 - the slot the inner-level block names CurrentLevelSid.</summary>
+        public const uint ActivityIdSid = CurrentLevelSid;
+    }
+
+    public static class OnlineBoss
+    {
+        /// <summary>OnlineBoss.lua:8-10 - the served period is (120, ActIdTask).</summary>
+        public const uint Gid = 120;
+        public const uint ActivitySid = 1;
+        public const uint AwardSid = 2;
     }
 
     public static class Defend

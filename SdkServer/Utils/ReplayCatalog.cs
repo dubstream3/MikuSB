@@ -17,6 +17,7 @@ public sealed record ReplayCharacter(
 /// <summary>One DLC era, i.e. one card the operator can click.</summary>
 public sealed record ReplayEra(
     uint Id,
+    string Version,
     string Name,
     string MainUi,
     uint Icon,
@@ -28,12 +29,13 @@ public sealed record ReplayEra(
     string CloseEndTime,
     long StartUnix,
     long EndUnix,
+    int DurationDays,
     int ActivityCount,
     /// <summary>True when an offline-exported key art exists at <c>ui/replay/dlc-{Id}.png</c>.</summary>
     bool HasImage,
     /// <summary>
     /// True for the eras whose content was dropped from the resource packs: the card stays on the page for
-    /// reference but neither the command nor the panel will serve them.
+    /// reference but neither the command nor the panel will serve them until the extension pack is enabled.
     /// </summary>
     bool Retired,
     IReadOnlyList<ReplayCharacter> Characters);
@@ -75,6 +77,47 @@ public static class ReplayCatalog
     private static readonly Dictionary<string, ReplaySnapshot> Cache = new(StringComparer.Ordinal);
     private static string _stamp = "";
 
+    /// <summary>
+    /// Authoritative version schedule and featured UP cast for all 24 eras (1.1 through 3.6), synced from
+    /// <c>docs/reference/snowbreak-version-info/INDEX.md</c>. Resolves each suit key against <c>card.json</c>
+    /// so every locale gets accurate character/outfit labels while avoiding rerun contamination in old trial tables.
+    /// </summary>
+    private sealed record EraVersionMeta(
+        string Version,
+        string ThemeZh,
+        string StartUtc8,
+        string EndUtc8,
+        int DurationDays,
+        (string SuitKey, string FallbackZh)[] Featured);
+
+    private static readonly Dictionary<uint, EraVersionMeta> VersionIndex = new()
+    {
+        [1]  = new("1.1", "明灯新仪",   "2023-08-07 10:05", "2023-09-21 04:00", 45, [("girl142_suits", "辰星-云篆")]),
+        [2]  = new("1.2", "迷雾之梦",   "2023-09-21 16:50", "2023-11-02 04:00", 42, [("girl062_suits", "晴-藏锋")]),
+        [3]  = new("1.3", "翠星假日",   "2023-11-03 00:00", "2023-12-14 04:00", 42, [("girl122_suits", "猫汐尔-溯影")]),
+        [4]  = new("1.4", "雪境危途",   "2023-12-14 16:50", "2024-01-18 04:00", 35, [("girl171_suits", "苔丝-魔术师")]),
+        [5]  = new("1.5", "缭乱舞曲",   "2024-01-18 16:50", "2024-03-07 04:00", 49, [("girl151_suits", "凯茜娅-蓝闪")]),
+        [6]  = new("1.6", "尽灼天幕",   "2024-03-07 16:50", "2024-04-18 04:00", 42, [("girl161_suits", "伊切尔-豹豹")]),
+        [7]  = new("1.7", "素影遗痕",   "2024-04-18 16:50", "2024-05-30 04:00", 42, [("girl072_suits", "琴诺-悖谬"), ("girl112_suits", "恩雅-羽蜕")]),
+        [8]  = new("1.8", "幻现幻归",   "2024-05-30 16:50", "2024-07-11 04:00", 42, [("girl132_suits", "瑟瑞斯-瞬刻")]),
+        [9]  = new("2.0", "空都演绎",   "2024-07-11 10:00", "2024-08-22 04:00", 42, [("girl023_suits", "里芙-无限之视"), ("girl083_suits", "芬妮-辉耀")]),
+        [10] = new("2.1", "极夜行动",   "2024-08-22 16:50", "2024-09-26 04:00", 35, [("girl181_suits", "薇蒂雅-龙舌兰")]),
+        [11] = new("2.2", "碧水暇日",   "2024-09-26 10:00", "2024-11-07 04:00", 42, [("girl152_suits", "凯茜娅-朝翼"), ("girl053_suits", "茉莉安-幽潮")]),
+        [23] = new("2.3", "漠北寻风",   "2024-11-07 16:50", "2024-12-19 04:00", 42, [("girl043_suits", "芙提雅-驰掣")]),
+        [24] = new("2.4", "洄纠暗流",   "2024-12-19 16:50", "2025-01-23 04:00", 35, [("girl201_suits", "卜卜-小天师")]),
+        [25] = new("2.5", "夙圆心行",   "2025-01-23 10:00", "2025-03-06 04:00", 42, [("girl143_suits", "辰星-琼弦"), ("girl103_suits", "肴-夜天光")]),
+        [26] = new("2.6", "荒城栖花",   "2025-03-06 16:50", "2025-04-17 04:00", 42, [("girl113_suits", "恩雅-澜风")]),
+        [27] = new("2.7", "渊沉曙色",   "2025-04-17 11:00", "2025-05-29 04:00", 42, [("girl211_suits", "奈莉德-冥河代理人"), ("girl032_suits", "妮塔-悸响")]),
+        [28] = new("2.8", "罅隙轨迹",   "2025-05-29 16:50", "2025-07-10 04:00", 42, [("girl182_suits", "薇蒂雅-天鹅座")]),
+        [30] = new("3.0", "合题诗篇",   "2025-07-10 10:00", "2025-08-21 04:00", 42, [("girl153_suits", "凯茜娅-狂诗"), ("girl172_suits", "苔丝-绮幻")]),
+        [31] = new("3.1", "逆光怒放",   "2025-08-21 16:00", "2025-09-25 04:00", 35, [("girl221_suits", "克罗瑞娜-绯月")]),
+        [32] = new("3.2", "灿海假日",   "2025-09-25 10:00", "2025-11-06 04:00", 42, [("girl084_suits", "芬妮-澄意"), ("girl133_suits", "瑟瑞斯-悠游")]),
+        [33] = new("3.3", "星耀天扉",   "2025-11-06 10:00", "2025-12-18 04:00", 42, [("girl231_suits", "米娅-星彩"), ("girl063_suits", "晴-霆光")]),
+        [34] = new("3.4", "镜中烬火",   "2025-12-18 10:00", "2026-01-29 04:00", 42, [("girl202_suits", "卜卜-灵鉴"), ("girl123_suits", "猫汐尔-莲驱")]),
+        [35] = new("3.5", "自往昔归还", "2026-01-29 10:00", "2026-03-12 04:00", 42, [("girl013_suits", "安卡希雅-时之重奏"), ("girl054_suits", "茉莉安-霄鹰")]),
+        [36] = new("3.6", "暖风拂境",   "2026-05-08 14:00", "2026-06-19 04:00", 42, [("girl241_suits", "胧嫣-瑞狐"), ("girl044_suits", "芙提雅-炬芯")]),
+    };
+
     private static readonly string[] WatchedFiles =
     [
         "dlc/dlc_activities.json",
@@ -93,7 +136,10 @@ public static class ReplayCatalog
     public static ReplaySnapshot Load(string? lang = null)
     {
         var root = Path.GetFullPath(ConfigManager.Config.Path.ResourcePath);
-        var stamp = string.Join('|', WatchedFiles.Select(file => Stamp(root, file))) + "|" + StampImages(root);
+        var retiredUnlocked = !DlcEraPolicy.IsRetired(1);
+        var stamp = string.Join('|', WatchedFiles.Select(file => Stamp(root, file)))
+                    + "|" + StampImages(root)
+                    + "|dlc14=" + (retiredUnlocked ? "1" : "0");
         var locale = Normalize(lang);
 
         lock (Gate)
@@ -246,11 +292,13 @@ public static class ReplayCatalog
                 .OrderBy(trial => trial.Number)
                 .ToList();
 
-            // Gallery titles are the authoritative "who ships with this era" list: they name the outfit
-            // (「胧嫣·瑞狐」) and therefore also cover the character that is handed out instead of rolled, which
-            // the trial chain cannot see. Eras from before the gallery picked up the outfit convention fall back
-            // to the trial numbering, which is all those versions ever shipped.
-            var characters = CgCast(row.Id, cgStrings, suitsIndex, characterStrings, rosterStrings, lang);
+            // Prefer the authoritative version index (synced from docs/reference/snowbreak-version-info/INDEX.md)
+            // resolved through card.json for full 10-locale character/outfit names; fall back to CG / trial tables
+            // for any future era not yet listed in VersionIndex.
+            VersionIndex.TryGetValue(row.Id, out var versionMeta);
+            var characters = versionMeta != null
+                ? IndexedCast(versionMeta, characterStrings, rosterStrings, lang)
+                : CgCast(row.Id, cgStrings, suitsIndex, characterStrings, rosterStrings, lang);
             if (characters.Count == 0)
             {
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -287,25 +335,40 @@ public static class ReplayCatalog
                     characters[index] = character with { Skin = "" };
             }
 
-            characters.Sort((left, right) =>
+            if (versionMeta == null)
             {
-                var byNumber = left.Number.CompareTo(right.Number);
-                return byNumber != 0 ? byNumber : string.CompareOrdinal(left.Variant, right.Variant);
-            });
+                characters.Sort((left, right) =>
+                {
+                    var byNumber = left.Number.CompareTo(right.Number);
+                    return byNumber != 0 ? byNumber : string.CompareOrdinal(left.Variant, right.Variant);
+                });
+            }
+
+            var tableName = EraName(row.Id, uiStrings, supplyStrings, lang);
+            var eraName = versionMeta != null && (string.Equals(lang, "zh_CN", StringComparison.OrdinalIgnoreCase) || tableName.Length == 0)
+                ? versionMeta.ThemeZh
+                : tableName;
+            var startTime = versionMeta?.StartUtc8 ?? row.Start;
+            var endTime = versionMeta?.EndUtc8 ?? row.End;
+            var startUnix = versionMeta != null ? ToIsoUnix(versionMeta.StartUtc8) : ToUnix(row.Start);
+            var endUnix = versionMeta != null ? ToIsoUnix(versionMeta.EndUtc8) : ToUnix(row.End);
+            var durationDays = versionMeta?.DurationDays ?? (startUnix > 0 && endUnix > startUnix ? (int)Math.Round((endUnix - startUnix) / 86400.0) : 0);
 
             eras.Add(new ReplayEra(
                 row.Id,
-                EraName(row.Id, uiStrings, supplyStrings, lang),
+                versionMeta?.Version ?? "",
+                eraName,
                 row.MainUi,
                 row.Icon,
                 resources.TryGetValue(row.Icon, out var path) ? path : "",
                 row.Preview,
-                row.Start,
-                row.End,
+                startTime,
+                endTime,
                 row.Enter,
                 row.Close,
-                ToUnix(row.Start),
-                ToUnix(row.End),
+                startUnix,
+                endUnix,
+                durationDays,
                 row.Members.Count,
                 ImageFile(root, row.Id) != null,
                 DlcEraPolicy.IsRetired(row.Id),
@@ -317,6 +380,59 @@ public static class ReplayCatalog
 
         eras.Sort((left, right) => left.Id.CompareTo(right.Id));
         return new ReplaySnapshot(eras.Count > 0, root, lang, Locales, ReadServedDlc(), eras);
+    }
+
+    private static List<ReplayCharacter> IndexedCast(
+        EraVersionMeta meta,
+        Dictionary<string, string[]> cards,
+        Dictionary<string, string[]> roster,
+        string lang)
+    {
+        var result = new List<ReplayCharacter>(meta.Featured.Length);
+        foreach (var (suitKey, fallbackZh) in meta.Featured)
+        {
+            uint number = 0;
+            var variantNum = 2;
+            if (suitKey.StartsWith("girl", StringComparison.OrdinalIgnoreCase) &&
+                suitKey.EndsWith("_suits", StringComparison.OrdinalIgnoreCase))
+            {
+                var digits = suitKey[4..^"_suits".Length];
+                if (digits.Length == 3 &&
+                    uint.TryParse(digits[..2], out var parsedNum) &&
+                    int.TryParse(digits[2..], out var parsedVar))
+                {
+                    number = parsedNum;
+                    variantNum = parsedVar;
+                }
+            }
+
+            var localizedSuit = Text(cards, suitKey, lang);
+            var source = localizedSuit.Length > 0 ? localizedSuit : fallbackZh;
+            var sep = source.IndexOfAny(['-', '·']);
+            var charaName = sep > 0 ? source[..sep].Trim() : "";
+            var skinName = sep > 0 ? source[(sep + 1)..].Trim() : source.Trim();
+
+            if (charaName.Length == 0 && number > 0)
+                charaName = CharacterName(cards, roster, number, lang);
+
+            result.Add(new ReplayCharacter(
+                number > 0 ? $"girl{number:000}" : suitKey,
+                number,
+                VariantLetter(variantNum),
+                charaName,
+                skinName,
+                0));
+        }
+
+        return result;
+    }
+
+    private static long ToIsoUnix(string raw)
+    {
+        if (DateTime.TryParseExact(raw.Trim(), "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var local))
+            return new DateTimeOffset(local, TimeSpan.FromHours(8)).ToUnixTimeSeconds();
+        return 0;
     }
 
     /// <summary>
