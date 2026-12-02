@@ -1,8 +1,10 @@
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using MikuSB.Database;
+using MikuSB.GameServer.Game.Dlc;
 using MikuSB.GameServer.Game.GirlRush;
 using MikuSB.GameServer.Game.Player;
+using MikuSB.GameServer.Server.Packet.Recv.Login;
 using MikuSB.Proto;
 using MikuSB.Util;
 
@@ -41,7 +43,7 @@ public class GirlRush_EnterLevel : CallGSHandler<GirlRushEnterLevelParam>
 {
     private static readonly Logger Log = new(nameof(GirlRush_EnterLevel));
 
-    protected override Task<CallGSResult> HandleAsync(CallGSContext context, GirlRushEnterLevelParam request)
+    protected override async Task<CallGSResult> HandleAsync(CallGSContext context, GirlRushEnterLevelParam request)
     {
         var player = context.Connection.Player!;
 
@@ -51,13 +53,18 @@ public class GirlRush_EnterLevel : CallGSHandler<GirlRushEnterLevelParam>
         if (error != null)
         {
             Log.Warn($"GirlRush_EnterLevel: stage {request.LevelId} rejected with {error}.");
-            return Task.FromResult(CallGSResult.Error(error));
+            return CallGSResult.Error(error);
         }
 
-        return Task.FromResult(CallGSResult.Ok(new JsonObject
+        // Re-push GirlRushDamageFix right before the client calls Map.Open(38) so sessions that switched
+        // to DLC 27 after login (or reloaded Lua) also get the missing weapon bullet emitter patch.
+        await HandlerReqLogin.SendClientPatch(
+            context.Connection, nameof(DlcClientPatches.GirlRushDamageFix), DlcClientPatches.GirlRushDamageFix);
+
+        return CallGSResult.Ok(new JsonObject
         {
             ["nSeed"] = GirlRushService.NewSeed()
-        }));
+        });
     }
 }
 

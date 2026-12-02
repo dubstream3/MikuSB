@@ -16,8 +16,16 @@ public class GirlRegister : IHouseFuncHandler
         if (girlId > 0)
         {
             var bedroomSid = HouseAttr.GetNextBedroomSid(context.Connection.Player!, (uint)floorId);
-            await HouseAttr.SetAsync(context.Connection, HouseAttr.GirlRoomNumSid(girlId), HouseAttr.BedroomRegisteredNoRoom, sync);
-            if (bedroomSid != 0)  await HouseAttr.SetAsync(context.Connection, bedroomSid, (uint)girlId, sync);
+            if (bedroomSid != 0)
+            {
+                var roomId = bedroomSid - HouseAttr.BedroomStartSid;
+                await HouseAttr.SetAsync(context.Connection, HouseAttr.GirlRoomNumSid(girlId), roomId, sync);
+                await HouseAttr.SetAsync(context.Connection, bedroomSid, (uint)girlId, sync);
+            }
+            else
+            {
+                await HouseAttr.SetAsync(context.Connection, HouseAttr.GirlRoomNumSid(girlId), HouseAttr.BedroomRegisteredNoRoom, sync);
+            }
         }
             
 

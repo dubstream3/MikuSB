@@ -209,7 +209,7 @@ internal static class HouseAttr
         {
             var sid = floorStartSid + i;
 
-            if (player.Attributes.Get(Gid, sid) == null)
+            if (Read(player, sid) == 0)
                 return sid;
         }
 

@@ -2237,6 +2237,114 @@ public static class DlcClientPatches
         """;
 
     /// <summary>
+    /// 异绪消解 (GirlRush, DLC27) combat &amp; lobby table-split fix. In the 3.6 client, GirlRush skill and
+    /// emitter rows live in separate tables gated by global GIsGirlRushMode (0x768a4e8):
+    ///   (1) In combat (AGirlRushGameMode::BeginPlay sets GIsGirlRushMode = true), LoadEmitterInfo
+    ///       (0x1a830c0 -&gt; 0x2078580) queries EGameTableName::GirlRushEmitterInfo (128), which has the
+    ///       GirlRush active-skill emitters (11151101, 10201101, 11031101, etc.) but lacks the weapon
+    ///       bullet emitters (e.g. 100010006 for BP_GRWp51407, only in standard EmitterInfo 7). When
+    ///       LoadEmitterInfo returns null, ProcessBulletHit skips CharacterReceiveHit and ApplyDamage yet
+    ///       still returns true - causing hit markers and score with 0 damage. Fix: while inside
+    ///       AGirlRushGameMode, resolve missing weapon BulletInfo.EmitterID / BombEmitterID via a
+    ///       synchronous GIsGirlRushMode=false lookup and add them to ch.Ability.FixEmitterInfos (checked
+    ///       before the table lookup), restoring GIsGirlRushMode=true immediately.
+    ///   (2) In the lobby (GIsGirlRushMode = false), GirlRushRole (uw_girlrush_item3.lua:30) and
+    ///       CommonSkillInfo (umg_common_info_skill.lua:19) call UE4.UItemLibrary.GetSkillTemplate(id)
+    ///       for the 6 GirlRush skills (111511/111521/102011/102021/110311/110321), which live only in
+    ///       GirlRushSkillInfo (127), returning an empty FSoftObjectPath and blank skill icons. Fix: wrap
+    ///       UE4.UItemLibrary.GetSkillTemplate to fall back to a synchronous GIsGirlRushMode=true lookup
+    ///       only when the standard lookup misses (ID == 0) outside AGirlRushGameMode, immediately
+    ///       restoring GIsGirlRushMode=false.
+    /// </summary>
+    public const string GirlRushDamageFix = """
+        if UE4 and UE4.UItemLibrary and UE4.UItemLibrary.GetSkillTemplate and UE4.UItemLibrary.GetSkillTemplate ~= MikuGrSkWrap then
+        local oldSk = MikuGrSkOrig or UE4.UItemLibrary.GetSkillTemplate
+        MikuGrSkOrig = oldSk
+        MikuGrSkWrap = function(id)
+        local r = oldSk(id)
+        if r and r.ID == 0 and id and id ~= 0 and UE4.AGirlRushGameMode and UE4.AGirlRushGameMode.SetGirlRushMode then
+        local gi = GetGameIns()
+        local gm = gi and UE4.UGameplayStatics.GetGameMode(gi)
+        if not (gm and gm:IsA(UE4.AGirlRushGameMode)) then
+        local ok, r2 = pcall(function()
+        UE4.AGirlRushGameMode.SetGirlRushMode(true)
+        return oldSk(id)
+        end)
+        pcall(function() UE4.AGirlRushGameMode.SetGirlRushMode(false) end)
+        if ok and r2 and r2.ID ~= 0 then return r2 end
+        end
+        end
+        return r
+        end
+        UE4.UItemLibrary.GetSkillTemplate = MikuGrSkWrap
+        end
+        local grTried = {}
+        local function grEnsureEmit(ab, eid)
+        if not ab or not eid or eid == 0 then return end
+        if grTried[eid] then return end
+        local chk = UE4.FEmitterInfo()
+        UE4.UAbilityComponentBase.LoadEmitterStatic(eid, chk, ab)
+        if chk.ID == eid then return end
+        local inf = UE4.FEmitterInfo()
+        local ok = pcall(function()
+        UE4.AGirlRushGameMode.SetGirlRushMode(false)
+        UE4.UAbilityComponentBase.LoadEmitterStatic(eid, inf, nil)
+        end)
+        pcall(function() UE4.AGirlRushGameMode.SetGirlRushMode(true) end)
+        if ok and inf.ID == eid then
+        pcall(function() ab.FixEmitterInfos:Add(inf) end)
+        else
+        grTried[eid] = true
+        end
+        end
+        MikuGrDmgStart = function()
+        grTried = {}
+        local gen = (MikuGrDmgGen or 0) - (-1)
+        MikuGrDmgGen = gen
+        local seenGr = false
+        local waitLeft = 40
+        local function tick()
+        if MikuGrDmgGen ~= gen then return end
+        local ok, keep = pcall(function()
+        if not (Launch and Launch.GetType and LaunchType and Launch.GetType() == LaunchType.GIRL_RUSH) then return false end
+        local gi = GetGameIns()
+        local gm = gi and UE4.UGameplayStatics.GetGameMode(gi)
+        local isGr = gm ~= nil and gm:IsA(UE4.AGirlRushGameMode)
+        if not isGr then
+        if seenGr then return false end
+        waitLeft = waitLeft - 1
+        return waitLeft ~= 0
+        end
+        seenGr = true
+        local ch = UE4.UGameplayStatics.GetPlayerCharacter(gi, 0)
+        if not ch or not ch.Ability or not ch.GetWeapon then return true end
+        local wp = ch:GetWeapon()
+        if not wp or not wp.BulletInfo then return true end
+        grEnsureEmit(ch.Ability, wp.BulletInfo.EmitterID)
+        grEnsureEmit(ch.Ability, wp.BulletInfo.BombEmitterID)
+        return true
+        end)
+        if ok and keep then
+        UE4.Timer.Add(0.5, tick)
+        end
+        end
+        UE4.Timer.Add(0.5, tick)
+        end
+        if GirlRush and GirlRush.Req_EnterLevel and GirlRush.Req_EnterLevel ~= MikuGrDmgEnterWrap then
+        local oldEnter = MikuGrDmgEnterOrig or GirlRush.Req_EnterLevel
+        MikuGrDmgEnterOrig = oldEnter
+        MikuGrDmgEnterWrap = function(...)
+        MikuGrDmgStart()
+        return oldEnter(...)
+        end
+        GirlRush.Req_EnterLevel = MikuGrDmgEnterWrap
+        end
+        if Launch and Launch.GetType and LaunchType and Launch.GetType() == LaunchType.GIRL_RUSH then
+        MikuGrDmgStart()
+        end
+        """;
+
+    /// <summary>
     /// Cartoon/cutscene backdrop. The framework helper PlayPlot (Misc/UE4.lua:592-620) hides exactly
     /// ONE widget - UI.GetTop(), i.e. the last Stack UI - and restores it when the cartoon finishes, so
     /// any UI below it keeps covering the cartoon. Measured on the reported case: entering 心意寄语 from

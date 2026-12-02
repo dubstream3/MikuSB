@@ -784,6 +784,7 @@ public class HandlerReqLogin : Handler
         // strategy as 抢滩登陆 - no-op when GirlRushConfig is not loaded yet, plus wrappers on the two
         // config loaders and on DLC_Logic.InitFuncObj.
         await SendClientPatch(connection, nameof(DlcClientPatches.GirlRushWindows), DlcClientPatches.GirlRushWindows);
+        await SendClientPatch(connection, nameof(DlcClientPatches.GirlRushDamageFix), DlcClientPatches.GirlRushDamageFix);
         // Window of every DLC page button that has no patch of its own (Worldboss / Farmwar / Celebrate /
         // Puzzle / Former / Event / Onlinesea / Onlinepurge / Rush): DlcFuncBase.lua:52 reads each one
         // from that module's shipped table and reports Over before unlock state is consulted, so nothing
