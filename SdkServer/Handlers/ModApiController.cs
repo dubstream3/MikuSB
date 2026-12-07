@@ -117,6 +117,20 @@ public sealed class ModApiController : ControllerBase
 
     [HttpGet("download/status")]
     public IActionResult DownloadStatus() => Ok(new { download = ModOnlineDownloadService.Status });
+
+    [HttpPost("open-dir")]
+    public IActionResult OpenDir()
+    {
+        try
+        {
+            var path = ModManagerService.OpenGameModsDirectory();
+            return Ok(new { ok = true, path });
+        }
+        catch (ModOperationException ex)
+        {
+            return StatusCode(ex.StatusCode, new { code = ex.Code, message = ex.Message });
+        }
+    }
 }
 
 public sealed class ModIdRequest

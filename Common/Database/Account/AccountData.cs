@@ -197,7 +197,7 @@ public class AccountData : BaseDatabaseDataHelper
     /// NEW detached row out of the database instead of handing back the cached instance. Minting a
     /// token on that copy wrote the new value to the database while the cache kept the old one, and
     /// <see cref="DatabaseHelper.SaveDatabase"/> serialises the CACHED instance for every uid that
-    /// logged a heartbeat (<c>PlayerInstance.OnHeartBeat</c> -> <c>ToSaveUidList</c>). The periodic
+    /// logged a heartbeat (<c>PlayerInstance.OnHeartBeat</c> -> <c>DatabaseHelper.QueueSave</c>). The periodic
     /// 5-minute save therefore reverted <c>ComboToken</c> to its pre-login value, after which
     /// <c>HandlerReqLogin</c> could no longer match the token the client had just been given and
     /// answered <c>NtfLogout</c> - the client sat on "识别中" forever. Keeping the cache in step with

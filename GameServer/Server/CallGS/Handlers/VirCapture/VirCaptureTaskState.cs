@@ -151,6 +151,70 @@ internal static class VirCaptureTaskState
     public static List<VirCaptureTaskExcel> GetTasksByType(uint type) =>
         GameData.VirCaptureTaskData.Values.Where(t => t.Type == type).OrderBy(t => t.Id).ToList();
 
+    /// <summary>
+    /// Advances server-triggered point-completion missions (Type 18, Param = [mapId, regionId])
+    /// when a point on the map is completed via VirCaptureLevel_SaveFightData.
+    /// </summary>
+    public static int AdvanceType18ForPoint(PlayerInstance player, uint mapId, uint regionId, NtfSyncPlayer sync)
+    {
+        var advanced = 0;
+        foreach (var cfg in GetTasksByType(18))
+        {
+            if (IsReceived(player, cfg.Id) || IsFinished(player, cfg))
+                continue;
+
+            if (cfg.Param is not JArray param || param.Count < 2)
+                continue;
+
+            var pMap = VirCaptureRewardHelper.ToUInt(param[0]);
+            var pRegion = VirCaptureRewardHelper.ToUInt(param[1]);
+            if (pMap != mapId || pRegion != regionId)
+                continue;
+
+            if (!PreReceived(player, cfg))
+                continue;
+
+            SetProgress(player, cfg.Id, cfg.CheckValue, sync);
+            advanced++;
+        }
+
+        return advanced;
+    }
+
+    /// <summary>
+    /// Retroactively advances any Type 18 mission whose (mapId, regionId) point was already
+    /// recorded in gid 128 map data (e.g. players who triggered point 514 before SaveFightData
+    /// wired Type 18 progress).
+    /// </summary>
+    public static int ReconcileType18Points(PlayerInstance player, uint mapId, NtfSyncPlayer sync)
+    {
+        var advanced = 0;
+        foreach (var cfg in GetTasksByType(18))
+        {
+            if (IsReceived(player, cfg.Id) || IsFinished(player, cfg))
+                continue;
+
+            if (cfg.Param is not JArray param || param.Count < 2)
+                continue;
+
+            var pMap = VirCaptureRewardHelper.ToUInt(param[0]);
+            var pRegion = VirCaptureRewardHelper.ToUInt(param[1]);
+            if (pMap != mapId || pRegion == 0)
+                continue;
+
+            if (VirCaptureStateHelper.GetPointState(player, mapId, pRegion) == 0)
+                continue;
+
+            if (!PreReceived(player, cfg))
+                continue;
+
+            SetProgress(player, cfg.Id, cfg.CheckValue, sync);
+            advanced++;
+        }
+
+        return advanced;
+    }
+
     /// <summary>Weighted random candidate list for the map / pool at the given island level.</summary>
     public static List<VirCaptureQuestPoolExcel> GetPoolCandidates(uint poolId, uint mapId, uint mapLevel) =>
         GameData.VirCaptureQuestPoolData

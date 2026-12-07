@@ -1,8 +1,13 @@
-﻿namespace MikuSB.Data.Excel;
+namespace MikuSB.Data.Excel;
 
 [ResourceEntity("item/templates/ar_item.json")]
 public class ArItemExcel : ExcelResource
 {
+    [Newtonsoft.Json.JsonProperty("Color")]
+    public Newtonsoft.Json.Linq.JToken? ColorRaw { get; set; }
+    [Newtonsoft.Json.JsonIgnore]
+    public uint Color => uint.TryParse(ColorRaw?.ToString(), out var color) ? color : 0;
+
     public uint Genre { get; set; }
     public uint Detail { get; set; }
     public uint Particular { get; set; }

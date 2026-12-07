@@ -70,6 +70,31 @@ public sealed class Rogue3DManager(PlayerInstance player) : BasePlayerManager(pl
         return SetAttr(SeasonTalentIdSid, talentId);
     }
 
+    public NtfSyncPlayer ResetSeasonLevel()
+    {
+        var sync = new NtfSyncPlayer();
+        var nextOpenNum = Player.Attributes.GetValue(GroupId, 1004) + 1u;
+        SetAttr(1004, nextOpenNum, sync);
+        SetAttr(SeasonGameplayIdSid, 0, sync);
+        SetAttr(SeasonEnterFlagSid, 0, sync);
+        SetAttr(1010, 0, sync);
+        DatabaseHelper.SaveDatabaseType(Player.Data);
+        return sync;
+    }
+
+    public NtfSyncPlayer ResetLevel()
+    {
+        var sync = new NtfSyncPlayer();
+        var nextOpenNum = Player.Attributes.GetValue(GroupId, 4) + 1u;
+        SetAttr(4, nextOpenNum, sync);
+        SetAttr(CurDiffSid, 0, sync);
+        SetAttr(GameplayIdSid, 0, sync);
+        SetAttr(8, 0, sync);
+        SetAttr(10, 0, sync);
+        DatabaseHelper.SaveDatabaseType(Player.Data);
+        return sync;
+    }
+
     public Rogue3DTechResult UpgradeTech(uint techId)
     {
         if (!Rogue3DTechHelper.TryGetScience(techId, out var science) ||

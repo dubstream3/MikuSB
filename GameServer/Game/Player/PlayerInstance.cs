@@ -80,11 +80,6 @@ public class PlayerInstance(PlayerGameData data)
                 await InventoryManager.AddManifestationItem((ItemTypeEnum)manifest.Genre, manifest.Detail, manifest.Particular, manifest.Level, false);
             }
             await GrantStarterCharacters();
-            foreach (var supplies in GameData.AllSuppliesData)
-            {
-                await InventoryManager.AddSuppliesItem(supplies, 90000, false);
-            }
-
             var selected = CharacterManager.CharacterData.Characters
                 .OrderBy(_ => Guid.NewGuid())
                 .Take(3)
@@ -113,7 +108,7 @@ public class PlayerInstance(PlayerGameData data)
         (3, 1)  // 妮塔
     ];
 
-    private async ValueTask GrantStarterCharacters()
+    internal async ValueTask GrantStarterCharacters()
     {
         foreach (var (detail, particular) in StarterCards)
             await CharacterManager.AddCharacter(ItemTypeEnum.TYPE_CARD, detail, particular, 1, sendPacket: false);
@@ -144,10 +139,10 @@ public class PlayerInstance(PlayerGameData data)
     #region Network
     public async ValueTask OnEnterGame()
     {
-        if (!Initialized) await InitialPlayerManager();
+        await EnsureManagersReady();
         Data.EnsureDisplayName();
         await CharacterManager.RepairCharacterWeapons();
-        await EnsureSupplies();
+        if (!Data.InitialBootstrapSeeded) await EnsureSupplies();
     }
 
     /// <summary>
@@ -181,15 +176,17 @@ public class PlayerInstance(PlayerGameData data)
 
     public async ValueTask OnLogin()
     {
-        _playerInstances.Add(this);
+        lock (_playerInstances) _playerInstances.Add(this);
         await Task.CompletedTask;
     }
 
     public static PlayerInstance? GetPlayerInstanceByUid(long uid)
-        => _playerInstances.FirstOrDefault(player => player.Uid == uid);
+    {
+        lock (_playerInstances) return _playerInstances.FirstOrDefault(player => player.Uid == uid);
+    }
     public void OnLogoutAsync()
     {
-        _playerInstances.Remove(this);
+        lock (_playerInstances) _playerInstances.Remove(this);
     }
     public async ValueTask SendPacket(BasePacket packet)
     {
@@ -205,7 +202,7 @@ public class PlayerInstance(PlayerGameData data)
     #region Actions
     public async ValueTask OnHeartBeat()
     {
-        DatabaseHelper.ToSaveUidList.SafeAdd(Uid);
+        DatabaseHelper.QueueSave(Uid);
         await Task.CompletedTask;
     }
 
@@ -412,41 +409,38 @@ public class PlayerInstance(PlayerGameData data)
         return Attributes.GetValue(gid, sid);
     }
 
-    /// <summary>
-    /// Re-applies the lobby bootstrap attributes. Currency (group 1) is deliberately excluded from
-    /// the "raise only" merge: the balances are owned by <see cref="CurrencyBootstrap"/> and by the
-    /// spend paths in <see cref="CurrencyService"/>, so letting the ratchet run over them would undo
-    /// every purchase on the next snapshot.
-    /// </summary>
-    public void BuildPlayerAttr(bool additional = false)
+    public void BuildPlayerAttr()
     {
-        QuestManager.MigrateChapterStarAwardMasks();
-        QuestManager.RemoveLegacyLevelUnlocks();
-        RikiManager.EnsureOwnedItemsUnlocked();
+        foreach (var (gid, sid, value) in BuildPermanentBaseAttrs())
+            if (Attributes.Get(gid, sid) == null)
+                Attributes.Set(gid, sid, value);
+    }
 
-        var bootstrapAttrs = BuildLobbyBootstrapAttrs().ToList();
-        if (additional) bootstrapAttrs.AddRange(BuildGirlFurnitureAttrs());
-        var seenAttrs = new HashSet<(uint Gid, uint Sid)>();
-
-        foreach (var (gid, sid, value) in bootstrapAttrs)
+    internal void ApplyInitialSandboxAttrs()
+    {
+        foreach (var (gid, sid, value) in BuildGuideBootstrapAttrs().Concat(BuildDormBootstrapAttrs()))
         {
-            if (gid == AttrIds.Currency.GroupId)
-                continue;
-
-            if (!seenAttrs.Add((gid, sid)))
-                continue;
-
-            var attr = Attributes.Get(gid, sid);
-            if (attr != null)
-            {
-                if (attr.Val < value)
-                    attr.Val = value;
-
-                continue;
-            }
-
-            Attributes.Set(gid, sid, value);
+            // Preserve the intro animation and rename flow on the original first login.
+            if (IsNewPlayer && (gid, sid) == (4u, 0u)) continue;
+            var attr = Attributes.GetOrCreate(gid, sid);
+            attr.Val = Math.Max(attr.Val, value);
         }
+        RikiManager.EnsureOwnedItemsUnlocked();
+    }
+
+    private static IEnumerable<(uint Gid, uint Sid, uint Value)> BuildPermanentBaseAttrs()
+    {
+        yield return (99, 3, 30);
+        yield return (178, 1, 1_700_000_000);
+        yield return (132, 1, 0);
+    }
+
+    internal static IEnumerable<(uint Gid, uint Sid, uint Value)> BuildDormBootstrapAttrs()
+    {
+        for (uint favor = 0; favor <= 50; favor++)
+            yield return (101, favor * 50, 500);
+        foreach (var attr in BuildGirlFurnitureAttrs())
+            yield return attr;
     }
 
     private static IEnumerable<(uint Gid, uint Sid, uint Value)> BuildGirlFurnitureAttrs()
@@ -496,21 +490,15 @@ public class PlayerInstance(PlayerGameData data)
             yield return (101, sid, furnitureUnlockedValue);
     }
 
-    private static IEnumerable<(uint Gid, uint Sid, uint Value)> BuildLobbyBootstrapAttrs()
+    internal static IEnumerable<(uint Gid, uint Sid, uint Value)> BuildGuideBootstrapAttrs()
     {
         // GuideLogic uses group 4. Value 999 is safely above every configured step count,
         // so the client treats these guides as already completed.
         yield return (4, 0, 5);
         yield return (11, 1, 1);
         yield return (57, 0, 1);
-        yield return (99, 3, 30);
         yield return (110, 1, 1);
-        yield return (178, 1, 1_700_000_000);
         yield return (187, 1, 2);
-
-        // Currency (group 1, sid = moneyId * 2 + 1) used to be pinned to 999_999_999 here, which
-        // made every balance infinite and defeated the shop prices. Starting balances now come from
-        // CurrencyBootstrap on first login only, so the player can actually run out.
 
         for (uint guideId = 1; guideId <= 150; guideId++)
             yield return (4, guideId, 999);
@@ -536,11 +524,6 @@ public class PlayerInstance(PlayerGameData data)
             yield return (4, guide.ID, 999);
         }
 
-        for (uint favor = 0; favor <= 50; favor++)
-            yield return (101, favor * 50, 500);
-
-        // Main Scene 0 mean default scene
-        yield return (132, 1, 0);
     }
     #endregion
 }

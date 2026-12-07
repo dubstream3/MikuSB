@@ -1,10 +1,15 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
 
 namespace MikuSB.Data.Excel;
 
 [ResourceEntity("item/templates/manifestation.json")]
 public class ManifestationExcel : ExcelResource
 {
+    [Newtonsoft.Json.JsonProperty("Color")]
+    public Newtonsoft.Json.Linq.JToken? ColorRaw { get; set; }
+    [Newtonsoft.Json.JsonIgnore]
+    public uint Color => uint.TryParse(ColorRaw?.ToString(), out var color) ? color : 0;
+
     public uint Genre { get; set; }
     public uint Detail { get; set; }
     public uint Particular { get; set; }

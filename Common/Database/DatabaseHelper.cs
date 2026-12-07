@@ -1,4 +1,4 @@
-﻿﻿using MikuSB.Database.Account;
+﻿using MikuSB.Database.Account;
 using MikuSB.Internationalization;
 using MikuSB.Database.Player;
 using MikuSB.Util;
@@ -13,10 +13,43 @@ public class DatabaseHelper
     public static Logger logger = new("Database");
     public static SqlSugarScope? sqlSugarScope;
     public static readonly ConcurrentDictionary<int, List<BaseDatabaseDataHelper>> UidInstanceMap = [];
-    public static readonly List<int> ToSaveUidList = [];
+    private static readonly ConcurrentDictionary<int, byte> PendingSaveUids = [];
+
+    public static void QueueSave(int uid) => PendingSaveUids.TryAdd(uid, 0);
     public static long LastSaveTick = DateTime.UtcNow.Ticks;
 
     private static int _saving = 0;
+    private static readonly object SaveSync = new();
+
+    /// <summary>Commits detached account rows before exposing them to login and autosave.</summary>
+    public static void CommitAccountState(PlayerGameData player, Character.CharacterData characters,
+        Inventory.InventoryData inventory, Lineup.LineupData lineup)
+    {
+        lock (SaveSync)
+        {
+            var db = sqlSugarScope ?? throw new InvalidOperationException("Database is unavailable.");
+            db.Ado.BeginTran();
+            try
+            {
+                db.Storageable(player).ExecuteCommand();
+                db.Storageable(characters).ExecuteCommand();
+                db.Storageable(inventory).ExecuteCommand();
+                db.Storageable(lineup).ExecuteCommand();
+                SaveCompleteAllQuestLevels(player);
+                db.Ado.CommitTran();
+            }
+            catch
+            {
+                db.Ado.RollbackTran();
+                completeAllQuestColumnExists = null;
+                throw;
+            }
+
+            UidInstanceMap.AddOrUpdate(player.Uid, [player, characters, inventory, lineup], (_, rows) =>
+            [.. rows.Where(row => row is not (PlayerGameData or Character.CharacterData or Inventory.InventoryData or Lineup.LineupData)),
+                player, characters, inventory, lineup]);
+        }
+    }
     private static Task? _saveTask;
     private static CancellationTokenSource? _cts;
     private const string CompleteAllQuestColumn = nameof(PlayerGameData.CompleteAllQuestLevels);
@@ -41,7 +74,9 @@ public class DatabaseHelper
             }
         });
 
+        PrepareInitialBootstrapColumn(sqlSugarScope);
         InitializeSqlite();
+        RepairInitialBootstrapValues(sqlSugarScope);
 
         var baseType = typeof(BaseDatabaseDataHelper);
         var assembly = typeof(BaseDatabaseDataHelper).Assembly;
@@ -92,6 +127,29 @@ public class DatabaseHelper
         LoadAllData = true;
     }
 
+    private static void PrepareInitialBootstrapColumn(SqlSugarScope db)
+    {
+        var columns = db.Ado.SqlQuery<string>("SELECT name FROM pragma_table_info('Player')");
+        if (columns.Count == 0 || columns.Contains(nameof(PlayerGameData.InitialBootstrapSeeded), StringComparer.OrdinalIgnoreCase))
+            return;
+
+        db.Ado.ExecuteCommand("""
+            ALTER TABLE "Player" ADD COLUMN "InitialBootstrapSeeded" bit NOT NULL DEFAULT 0
+            """);
+    }
+
+    private static void RepairInitialBootstrapValues(SqlSugarScope db)
+    {
+        // SQLite CodeFirst filled this new bit column with empty strings for existing rows.
+        // Repair those values before SqlSugar materializes any PlayerGameData.
+        var repaired = db.Ado.ExecuteCommand("""
+            UPDATE "Player" SET "InitialBootstrapSeeded" = 0
+            WHERE "InitialBootstrapSeeded" IS NULL
+               OR (typeof("InitialBootstrapSeeded") = 'text' AND trim("InitialBootstrapSeeded") = '')
+            """);
+        if (repaired > 0) logger.Info($"Repaired the initial bootstrap flag for {repaired} player row(s).");
+    }
+
     public static void InitializeTable<T>(int uid) where T : BaseDatabaseDataHelper, new()
     {
         var list = sqlSugarScope?.Queryable<T>()
@@ -134,7 +192,7 @@ public class DatabaseHelper
         }
     }
 
-    public static T? GetInstance<T>(int uid, bool forceReload = false) where T : BaseDatabaseDataHelper, new()
+    public static T? GetInstance<T>(int uid, bool forceReload = false, bool throwOnError = false) where T : BaseDatabaseDataHelper, new()
     {
         try
         {
@@ -167,7 +225,7 @@ public class DatabaseHelper
 
             return null;
         }
-        catch (Exception e)
+        catch (Exception e) when (!throwOnError)
         {
             logger.Error("Unsupported type", e);
             return null;
@@ -247,7 +305,7 @@ public class DatabaseHelper
         }
 
         if (UidInstanceMap.TryRemove(key, out var instances))
-            ToSaveUidList.RemoveAll(x => x == key);
+            PendingSaveUids.TryRemove(key, out _);
     }
 
     public static void Stop()
@@ -294,30 +352,29 @@ public class DatabaseHelper
 
         try
         {
-            var prev = DateTime.Now;
-            var list = ToSaveUidList.ToList(); // copy the list to avoid the exception
-            foreach (var uid in list)
+            lock (SaveSync)
             {
-                var value = UidInstanceMap[uid];
-                var baseType = typeof(BaseDatabaseDataHelper);
-                var assembly = typeof(BaseDatabaseDataHelper).Assembly;
-                var types = assembly.GetTypes().Where(t => t.IsSubclassOf(baseType));
-                foreach (var type in types)
+                var prev = DateTime.Now;
+                foreach (var uid in PendingSaveUids.Keys)
                 {
-                    var instance = value.Find(x => x.GetType() == type);
-                    if (instance != null)
-                        typeof(DatabaseHelper).GetMethod("SaveDatabaseType")?.MakeGenericMethod(type)
-                            .Invoke(null, [instance]);
+                    if (!PendingSaveUids.TryRemove(uid, out _) || !UidInstanceMap.TryGetValue(uid, out var value))
+                        continue;
+                    var baseType = typeof(BaseDatabaseDataHelper);
+                    var assembly = typeof(BaseDatabaseDataHelper).Assembly;
+                    var types = assembly.GetTypes().Where(t => t.IsSubclassOf(baseType));
+                    foreach (var type in types)
+                    {
+                        var instance = value.Find(x => x.GetType() == type);
+                        if (instance != null)
+                            typeof(DatabaseHelper).GetMethod("SaveDatabaseType")?.MakeGenericMethod(type)
+                                .Invoke(null, [instance]);
+                    }
                 }
+
+                var t = (DateTime.Now - prev).TotalSeconds;
+                logger.Info(I18NManager.Translate("Server.ServerInfo.SaveDatabase",
+                    Math.Round(t, 2).ToString(CultureInfo.InvariantCulture)));
             }
-
-            var t = (DateTime.Now - prev).TotalSeconds;
-            logger.Info(I18NManager.Translate("Server.ServerInfo.SaveDatabase",
-                Math.Round(t, 2).ToString(CultureInfo.InvariantCulture)));
-
-            ToSaveUidList.Clear();
-
-            // Thread.Sleep(5000); // for test if saving process taking too long
         }
         catch (Exception e)
         {

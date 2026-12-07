@@ -76,6 +76,45 @@ public static class ModManagerService
         Interlocked.Exchange(ref _dlcProbeTicks, 0);
     }
 
+    /// <summary>
+    /// Opens the configured game's <c>Game\Content\Paks\mods</c> directory in the OS file explorer
+    /// (<c>explorer.exe</c> on Windows). Ensures the directory exists first when a client path is configured.
+    /// </summary>
+    public static string OpenGameModsDirectory()
+    {
+        var env = ResolveEnvironment(createDirIfConfigured: true);
+        if (!env.Ready || !env.GameModsDirExists || string.IsNullOrWhiteSpace(env.GameModsDir))
+            throw new ModOperationException("mods_dir_unavailable", "Game mods directory is not configured or unavailable.", 400);
+
+        var fullPath = Path.GetFullPath(env.GameModsDir);
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = $"\"{fullPath}\"",
+                    UseShellExecute = true
+                });
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                System.Diagnostics.Process.Start("open", fullPath);
+            }
+            else
+            {
+                System.Diagnostics.Process.Start("xdg-open", fullPath);
+            }
+        }
+        catch (Exception ex)
+        {
+            throw new ModOperationException("open_dir_failed", $"Failed to open mods directory: {ex.Message}", 500);
+        }
+
+        return fullPath;
+    }
+
     public static ModSnapshot GetSnapshot(string? lang = null, bool createDirIfConfigured = true)
     {
         lock (OpGate)
@@ -853,6 +892,13 @@ public static class ModManagerService
         foreach (var path in Directory.EnumerateFiles(modsDir, "*", SearchOption.TopDirectoryOnly))
         {
             var name = Path.GetFileName(path);
+            if (name.Equals("Patch_MikuEra_Overlay_200_P.pak", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("Patch_MikuEra_Overlay_200_P.pak.tmp", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("Patch_MikuEra_Login_100_P.pak", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("Patch_MikuEra_Login_100_P.pak.tmp", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
             bool enabled;
             string activeName;
 

@@ -141,7 +141,7 @@ public class ShopLogic_BuyGoods : CallGSHandler<ShopLogicBuyGoodsParam>
         ShopGoodsItem goods,
         ShopLogicBuyGoodsParam request)
     {
-        if (goods.Gdpln is not { Length: >= 5 })
+        if (goods.Gdpln is not { Length: >= 4 } || goods.Gdpln[0] == 0)
         {
             Log.Warn($"Goods {request.GoodsId} has no usable GDPLN row.");
             return CallGSResult.Error("error.BadParam");
@@ -177,10 +177,11 @@ public class ShopLogic_BuyGoods : CallGSHandler<ShopLogicBuyGoodsParam>
                 return CallGSResult.Error(priceError);
         }
 
+        var unitCount = goods.Gdpln.Length >= 5 && goods.Gdpln[4] > 0 ? goods.Gdpln[4] : 1u;
         var grantedRow = new uint[]
         {
             goods.Gdpln[0], goods.Gdpln[1], goods.Gdpln[2], goods.Gdpln[3],
-            goods.Gdpln[4] * request.Count
+            unitCount * request.Count
         };
 
         await player.RewardManager.GrantConfiguredRewardsAsync([grantedRow], sync);
@@ -232,12 +233,16 @@ public class ShopLogic_BuyGoods : CallGSHandler<ShopLogicBuyGoodsParam>
     {
         row = [];
 
-        if (!data.TryGetValue(key, out var token) || token is not JArray array || array.Count < 5)
+        if (!data.TryGetValue(key, out var token) || token is not JArray array || array.Count < 4)
             return false;
 
         row = new uint[5];
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 4; i++)
             row[i] = DlcRuntimeOverrides.ReadUint(array[i]);
+
+        row[4] = array.Count >= 5 ? DlcRuntimeOverrides.ReadUint(array[4]) : 1u;
+        if (row[4] == 0)
+            row[4] = 1u;
 
         return row[0] != 0;
     }

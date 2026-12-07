@@ -26,7 +26,7 @@ namespace MikuSB.SdkServer.Handlers;
 /// </summary>
 [ApiController]
 [Route("api")]
-public class AdminApiController : ControllerBase
+public partial class AdminApiController : ControllerBase
 {
     private static readonly DateTime StartedAt = GetStartedAt();
 

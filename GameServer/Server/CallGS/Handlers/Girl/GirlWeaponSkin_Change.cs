@@ -1,4 +1,4 @@
-﻿using MikuSB.Proto;
+using MikuSB.Proto;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -19,13 +19,17 @@ public class GirlWeaponSkin_Change : CallGSHandler<GirlWeaponSkinParam>
         var player = context.Connection.Player!;
         var cardData = player.CharacterManager.GetCharacterByGUID(req.CardId);
         if (cardData == null) return Task.FromResult(CallGSResult.NoResponse());
-        var skinData = player.InventoryManager.GetNormalItem(req.SkinId);
-        if (skinData == null)
+        if (req.SkinId != 0)
         {
-            return Task.FromResult(CallGSResult.Ok("{\"err\":\"error.BadParam\"}"));
+            var skinData = player.InventoryManager.GetNormalItem(req.SkinId);
+            if (skinData == null)
+            {
+                return Task.FromResult(CallGSResult.Error("error.BadParam"));
+            }
         }
 
         cardData.WeaponSkinId = req.SkinId;
+        MikuSB.Database.DatabaseHelper.SaveDatabaseType(player.CharacterManager.CharacterData);
         var sync = new NtfSyncPlayer
         {
             Items = { cardData.ToProto() }

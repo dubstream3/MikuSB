@@ -79,7 +79,7 @@ internal static class DarkZone_Handlers
                 if (JsonNode.Parse(existing) is JsonArray arr && arr.Count >= 1)
                 {
                     var packed = TryReadUInt(arr[0]);
-                    if ((packed >> 16) == PeriodId)
+                    if ((packed >> 16) == PeriodId && (packed & 0xFFFFu) == levelId)
                         return;
                 }
             }

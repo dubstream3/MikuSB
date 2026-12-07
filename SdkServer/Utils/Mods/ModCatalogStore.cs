@@ -217,10 +217,11 @@ public static class ModCatalogStore
                     Repo = "dubstream3/MikuSB-Resource",
                     Tag = "DLC1-4",
                     ReleaseUrl = "https://github.com/dubstream3/MikuSB-Resource/releases/tag/DLC1-4",
-                    AssetPattern = @"^Patch_DLC1-4_Extend\.pak$",
-                    DownloadUrl = "https://github.com/dubstream3/MikuSB-Resource/releases/download/DLC1-4/Patch_DLC1-4_Extend.pak",
+                    AssetPattern = @"^Patch_DLC1-4_Extend.*_P\.pak$",
+                    DownloadUrl = "https://github.com/dubstream3/MikuSB-Resource/releases/download/DLC1-4/Patch_DLC1-4_Extend_100_P.pak",
                     DownloadUrls =
                     [
+                        "https://github.com/dubstream3/MikuSB-Resource/releases/download/DLC1-4/Patch_DLC1-4_Extend_100_P.pak",
                         "https://github.com/dubstream3/MikuSB-Resource/releases/download/DLC1-4/Patch_DLC1-4_Extend.pak"
                     ],
                     PlaceholderNote = ""

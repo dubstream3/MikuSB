@@ -346,12 +346,13 @@ public class RouteController : ControllerBase
 
     [HttpGet("/seasun/getAccountInfoForGame")]
     [HttpPost("/seasun/getAccountInfoForGame")]
-    public IActionResult GetAccountInfoForGame(
+    public async Task<IActionResult> GetAccountInfoForGame(
         [FromQuery] string? uid,
         [FromForm] string? form_uid
     )
     {
-        var account = ResolveAccountByUid(uid ?? form_uid);
+        var finalUid = uid ?? form_uid ?? await GetJsonBodyValue("uid");
+        var account = ResolveAccountByUid(finalUid);
         if (account == null)
             return BuildNotFoundResponse("Account not found.");
 

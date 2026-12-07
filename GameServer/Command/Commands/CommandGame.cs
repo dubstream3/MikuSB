@@ -1,4 +1,5 @@
 using MikuSB.Enums.Player;
+using MikuSB.GameServer.Game.Dlc;
 using MikuSB.Internationalization;
 using MikuSB.Loader;
 using MikuSB.Util;
@@ -15,6 +16,7 @@ public class CommandGame : ICommands
     {
         try
         {
+            EraLoginPakService.SyncLoginPak(DlcRuntimeOverrides.EffectiveDlcId);
             var pid = GameLaunchService.Launch(arg.Args.ToArray());
             var message = I18NManager.Translate("Game.Command.Game.Started", pid.ToString());
             Logger.Info(message);

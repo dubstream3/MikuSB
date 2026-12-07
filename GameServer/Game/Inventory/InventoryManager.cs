@@ -9,9 +9,9 @@ using MikuSB.GameServer.Server.Packet.Send.Misc;
 
 namespace MikuSB.GameServer.Game.Inventory;
 
-public class InventoryManager(PlayerInstance player) : BasePlayerManager(player)
+public class InventoryManager(PlayerInstance player, InventoryData? workingCopy = null) : BasePlayerManager(player)
 {
-    public InventoryData InventoryData { get; } = DatabaseHelper.GetInstanceOrCreateNew<InventoryData>(player.Uid);
+    public InventoryData InventoryData { get; } = workingCopy ?? DatabaseHelper.GetInstanceOrCreateNew<InventoryData>(player.Uid);
 
     public async ValueTask<GameWeaponInfo?> AddWeaponItem(ItemTypeEnum genre, uint detail, uint particular, uint level = 1, uint weaponLevel = 1, bool sendPacket = true)
     {

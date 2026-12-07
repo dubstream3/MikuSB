@@ -6,6 +6,7 @@ namespace MikuSB.Data.Excel;
 [ResourceEntity("item/templates/suplies.json")]
 public class SuppliesExcel : ExcelResource
 {
+    public string? I18n { get; set; }
     public uint Genre { get; set; }
     public uint Detail { get; set; }
     public uint Particular { get; set; }

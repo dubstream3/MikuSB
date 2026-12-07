@@ -3,6 +3,7 @@ using MikuSB.Data;
 using MikuSB.Database;
 using MikuSB.Enums.Packet;
 using MikuSB.GameServer.Command;
+using MikuSB.GameServer.Game.Admin;
 using MikuSB.GameServer.Game.Dlc;
 using MikuSB.GameServer.Game.Player;
 using MikuSB.GameServer.Server;
@@ -178,25 +179,11 @@ public class LoaderManager : MikuSB
         }
     }
 
-    public static void InitDatabase()
+    public static async Task InitDatabase()
     {
-        // Initialize the database
-        try
-        {
-            _ = Task.Run(DatabaseHelper.Initialize); // do not wait
-
-            while (!DatabaseHelper.LoadAccount) Thread.Sleep(100);
-
-            Logger.Info(I18NManager.Translate("Server.ServerInfo.LoadedItem",
-                I18NManager.Translate("Word.DatabaseAccount")));
-        }
-        catch (Exception e)
-        {
-            Logger.Error(
-                I18NManager.Translate("Server.ServerInfo.FailedToLoadItem", I18NManager.Translate("Word.Database")), e);
-            Console.ReadLine();
-            return;
-        }
+        await Task.Run(DatabaseHelper.Initialize);
+        Logger.Info(I18NManager.Translate("Server.ServerInfo.LoadedItem",
+            I18NManager.Translate("Word.Database")));
     }
 
     public static async Task InitSdkServer()
@@ -297,6 +284,8 @@ public class LoaderManager : MikuSB
         InGameConsoleBridge.GetOnlinePlayers = SnapshotOnlinePlayers;
         InGameConsoleBridge.GetCommands = DescribeCommands;
         InGameConsoleBridge.GetCurrencyCatalog = CurrencyService.GetCatalog;
+        InGameConsoleBridge.ManageAccountAsync = AccountAdminService.ExecuteAsync;
+        InGameConsoleBridge.SearchAccountCatalog = AccountAdminService.SearchCatalog;
         // DlcRuntimeOverrides.EffectiveDlcId already folds "runtime pin wins, otherwise Config.json" into one
         // value, so the panel never has to re-implement that precedence.
         InGameConsoleBridge.GetServedDlc = () => new ServedDlcInfo(

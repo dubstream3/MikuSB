@@ -137,13 +137,6 @@ public class HandlerReqLogin : Handler
         if (!ResourceManager.IsLoaded)
             // resource manager not loaded, return
             return;
-        var prev = Listener.GetActiveConnection(account.Uid);
-        if (prev != null)
-        {
-            await connection.SendPacket(CmdIds.NtfLogout);
-            prev.Stop();
-        }
-
         await CompleteLogin(connection, account, false);
     }
 
@@ -168,35 +161,43 @@ public class HandlerReqLogin : Handler
             return;
         }
 
+        var gate = Connection.AccountGate(account.Uid);
+        await gate.WaitAsync();
+        try
+        {
+            if (connection.IsOnline)
+                await LoadPlayer(connection, account, reconnect);
+        }
+        finally { gate.Release(); }
+    }
+
+    private static async Task LoadPlayer(Connection connection, AccountData account, bool reconnect)
+    {
         var prevConnection = Listener.GetActiveConnection(account.Uid);
         if (prevConnection != null && prevConnection != connection)
             prevConnection.Stop();
 
         connection.State = SessionStateEnum.WAITING_FOR_LOGIN;
-        var pd = DatabaseHelper.GetInstance<PlayerGameData>(account.Uid);
+        var pd = DatabaseHelper.GetInstance<PlayerGameData>(account.Uid, throwOnError: true);
         if (pd != null)
             pd.CompleteAllQuestLevels = DatabaseHelper.LoadCompleteAllQuestLevels(account.Uid);
+        connection.Player?.OnLogoutAsync();
         connection.Player = pd == null ? new PlayerInstance(account.Uid) : new PlayerInstance(pd);
         if (connection.Player.Data.EnsureDisplayName())
             DatabaseHelper.UpdateInstance(connection.Player.Data);
 
-        // Level progress: BuildPlayerAttr() (and with it RemoveLegacyLevelUnlocks()) only runs while
-        // PacketRspLogin serialises the player, which is later than this point - so the legacy sweep
-        // has to happen explicitly first, or it would delete the very attributes seeded below.
-        // Seeding writes real rows into PlayerGameData.Attrs (the only source
-        // PlayerAttributes.SyncTo(Proto.Player) reads) and persists them, so the completion UI is
-        // correct from the first frame instead of after the player clears some level by hand.
-        // A player restored from the database is still half-built at this point: its managers are
-        // created inside OnEnterGame() a few lines below, so anything touching QuestManager has to
-        // build them first. Without this the sweep on the next line threw NullReferenceException at
-        // exactly this spot for every returning account, which aborted CompleteLogin before the login
-        // response was sent - the client just sat on its permission check forever.
-        await connection.Player.EnsureManagersReady();
-        connection.Player.QuestManager.RemoveLegacyLevelUnlocks();
-        var seededLevels = connection.Player.QuestManager.SeedAllLevelStates();
-        if (seededLevels > 0)
+        var player = connection.Player;
+        await player.EnsureManagersReady();
+        player.QuestManager.RemoveLegacyLevelUnlocks();
+        var migratedBootstrap = pd != null && !pd.InitialBootstrapSeeded &&
+                                (pd.CurrencySeeded || pd.Attrs.Count > 0);
+        if (migratedBootstrap) player.Data.InitialBootstrapSeeded = true;
+
+        var seedInitialBootstrap = !player.Data.InitialBootstrapSeeded;
+        if (seedInitialBootstrap)
         {
-            DatabaseHelper.SaveDatabaseType(connection.Player.Data);
+            var seededLevels = player.QuestManager.SeedAllLevelStates();
+            player.ApplyInitialSandboxAttrs();
             Logger.Info($"Seeded {seededLevels} cleared level state(s) for uid={account.Uid}.");
         }
 
@@ -206,7 +207,6 @@ public class HandlerReqLogin : Handler
         var seededCurrencies = CurrencyBootstrap.Seed(connection.Player);
         if (seededCurrencies > 0)
         {
-            DatabaseHelper.SaveDatabaseType(connection.Player.Data);
             Logger.Info($"Seeded {seededCurrencies} starting currency balance(s) for uid={account.Uid}.");
         }
 
@@ -216,13 +216,19 @@ public class HandlerReqLogin : Handler
         var recoveredVigor = VigorService.Regen(connection.Player);
         if (recoveredVigor > 0)
         {
-            DatabaseHelper.SaveDatabaseType(connection.Player.Data);
             Logger.Info($"Recovered {recoveredVigor} vigor for uid={account.Uid} (now {connection.Player.Data.Vigor}).");
         }
 
         connection.DebugFile = Path.Combine(ConfigManager.Config.Path.LogPath, "Debug/", $"{account.Uid}/",
             $"Debug-{DateTime.Now:yyyy-MM-dd HH-mm-ss}.log");
-        await connection.Player.OnEnterGame();
+        await player.OnEnterGame();
+        player.BuildPlayerAttr();
+        if (seedInitialBootstrap || migratedBootstrap || seededCurrencies > 0 || recoveredVigor > 0)
+        {
+            player.Data.InitialBootstrapSeeded = true;
+            DatabaseHelper.CommitAccountState(player.Data, player.CharacterManager.CharacterData,
+                player.InventoryManager.InventoryData, player.LineupManager.LineupData);
+        }
         // Every mode a DLC era adds keeps its "which period am I" id in an attribute slot. Seed all of
         // them from the era being served (and clear the ones that era does not have, so switching to
         // an older period cannot leave a later module's entry behind).
@@ -289,6 +295,7 @@ public class HandlerReqLogin : Handler
         // saves heal on the next login (every clear runs the same repair from the settlement handler).
         if (AlienDefenseUnlockService.GrantUnlocks(connection.Player, null).Changed)
             Logger.Info($"Repaired the alien defense companion unlocks for uid={account.Uid}.");
+        player.QuestManager.MigrateChapterStarAwardMasks();
         connection.Player.Connection = connection;
         var splitSupportCards = connection.Player.InventoryManager.InventoryData.SupportCards.Count > SupportCardLoginSplitThreshold;
         await connection.SendPacket(reconnect
@@ -313,6 +320,11 @@ public class HandlerReqLogin : Handler
         await connection.SendPacket(new PacketNtfUpdateFriend(connection.Player!));
         ApplySavedGirlSkinTypes(connection.Player!);
         await SendGirlSkinTypeOnLogin(connection);
+        if (connection.IsOnline)
+        {
+            await player.OnLogin();
+            connection.State = SessionStateEnum.ACTIVE;
+        }
     }
 
     /// <summary>
@@ -665,6 +677,10 @@ public class HandlerReqLogin : Handler
             connection,
             nameof(DlcClientPatches.GachaPoolWindows),
             DlcClientPatches.GachaPoolWindowsFor(floor, DlcRuntimeOverrides.ActivationEraEnd(), era));
+        await SendClientPatch(
+            connection,
+            nameof(DlcClientPatches.DlcEraVisuals),
+            DlcClientPatches.DlcEraVisualsFor(era));
 #if MIKU_DEV
         // Dev loop: one read-only report of what the client really loaded, so the next question is
         // answered from Game.log instead of another round of trial patches. Always on in a dev build:
@@ -854,6 +870,10 @@ public class HandlerReqLogin : Handler
                 DlcRuntimeOverrides.ActivationFloor(),
                 DlcRuntimeOverrides.ActivationEraEnd(),
                 DlcRuntimeOverrides.EffectiveDlcId));
+        await SendClientPatch(
+            connection,
+            nameof(DlcClientPatches.DlcEraVisuals),
+            DlcClientPatches.DlcEraVisualsFor(DlcRuntimeOverrides.EffectiveDlcId));
 #if MIKU_DEV
         // Same dev report as on the era-switch path: this is the site a plain login actually takes,
         // so without it a dev build logs in silently and the client state stays unknown.

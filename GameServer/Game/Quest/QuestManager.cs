@@ -144,7 +144,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager(player)
     /// on purpose: they collide with 40 chapter ids and the client has no (21, id) consumer for
     /// them, so letting them win would blank out real chapter stars.
     /// </summary>
-    private static IReadOnlyDictionary<uint, SeedLevelType> ResolveSeedOwners()
+    internal static IReadOnlyDictionary<uint, SeedLevelType> ResolveSeedOwners()
     {
         var rank = new Dictionary<SeedLevelType, int>();
         for (var i = 0; i < SeedPriority.Length; i++)
@@ -176,7 +176,9 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager(player)
         SeedLevelType.Daily => LevelStarMask | 0b1111_1000u,
         SeedLevelType.Tower => LevelStarMask | 0b0011_1000u,
         SeedLevelType.TowerEvent or SeedLevelType.VirCaptureTower => LevelStarMask | 0b0001_1000u,
-        SeedLevelType.DlcChapter => LevelStarMask | 0b1111_1000u,
+        // DLCLevel.CountGotStar (Launch/Dlc/DLC_Level.lua:113-120) sums all bits 0..7 of (21, id).
+        // Seeding bits 3..7 inflated every 3-star DLC battle stage to 8 stars (e.g. 64/24, 88/33).
+        SeedLevelType.DlcChapter => LevelStarMask,
         _ => LevelStarMask
     };
 
@@ -187,27 +189,35 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager(player)
     /// so a value that is merely injected into a sync packet never reaches the saved player data.
     /// Lower existing values are raised, never lowered, and an existing pass count is kept.
     /// </summary>
-    public int SeedAllLevelStates()
+    public int SeedAllLevelStates(bool chapterOnly = false)
     {
         var owners = ResolveSeedOwners();
         var seeded = 0;
 
         foreach (var (levelId, levelType) in owners)
         {
+            if (chapterOnly && levelType != SeedLevelType.Chapter) continue;
+            var desiredState = SeedState(levelType);
             var state = Player.Attributes.Get(LevelStateGroupId, levelId);
             if (state == null)
             {
-                Player.Attributes.Set(LevelStateGroupId, levelId, SeedState(levelType));
+                Player.Attributes.Set(LevelStateGroupId, levelId, desiredState);
                 seeded++;
             }
-            else if (state.Val < SeedState(levelType))
+            else if (levelType == SeedLevelType.DlcChapter && (state.Val & ~LevelStarMask) != 0)
             {
-                state.Val = SeedState(levelType);
+                // Heal legacy accounts that were seeded with 0xFF (bits 3..7 set) for DLC chapters.
+                state.Val &= LevelStarMask;
+                seeded++;
+            }
+            else if (state.Val < desiredState)
+            {
+                state.Val = desiredState;
                 seeded++;
             }
 
             var pass = Player.Attributes.Get(LevelPassGroupId, levelId);
-            if (pass == null)
+            if (pass == null || pass.Val == 0)
             {
                 Player.Attributes.Set(LevelPassGroupId, levelId, 1);
                 seeded++;

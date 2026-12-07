@@ -1,10 +1,11 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
 
 namespace MikuSB.Data.Excel;
 
 [ResourceEntity("item/templates/card.json")]
 public class CardExcel : ExcelResource
 {
+    public string? I18n { get; set; }
     public uint Genre { get; set; }
     public uint Detail { get; set; }
     public uint Particular { get; set; }

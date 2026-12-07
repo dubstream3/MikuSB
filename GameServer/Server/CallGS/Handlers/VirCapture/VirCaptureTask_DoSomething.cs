@@ -27,7 +27,7 @@ public class VirCaptureTask_DoSomething : CallGSHandler<VirCaptureTaskDoSomethin
         }
 
         var type = (uint)Math.Max(0, req.Type);
-        if (type is not (TypeGotoPoint or TypeFinishTask or TypeFinishActor or TypeCostTask or TypeFinishTaskEnd))
+        if (type == 0)
         {
             return Task.FromResult(CallGSResult.Error("error.BadParam"));
         }

@@ -73,9 +73,11 @@ public class CommandDlc : ICommands
         {
             ConfigManager.Config.ServerOption.PinDlcActivityId = id;
             ConfigManager.SaveConfig();
-            // The runtime pin would otherwise keep shadowing the value just written (and a later /dlc
-            // without -save would silently ignore Config.json again).
-            DlcRuntimeOverrides.ClearRuntimeDlcId();
+            // Keep the runtime pin aligned with the explicit switch instead of clearing it:
+            // GameLaunchService calls ConfigManager.LoadConfig() on launch, which overlays
+            // Config.Local.json on top of Config.json. If Config.Local.json carries a stale
+            // PinDlcActivityId, clearing the runtime pin would silently revert the era on launch.
+            DlcRuntimeOverrides.SetRuntimeDlcId(id);
         }
         else
         {
@@ -85,6 +87,7 @@ public class CommandDlc : ICommands
         }
 
         Log.Info($"DLC era switched to {(id == 0 ? "none" : id.ToString())} (save={save}).");
+        EraLoginPakService.SyncLoginPak(DlcRuntimeOverrides.EffectiveDlcId);
 
         var applied = await ApplyToOnlinePlayers();
         await arg.SendMsg($"{Describe()} Re-seeded {applied} online player(s).");

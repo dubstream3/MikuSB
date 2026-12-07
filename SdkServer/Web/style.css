@@ -586,3 +586,34 @@ input:disabled, select:disabled, button:disabled { opacity: .45; cursor: not-all
   text-decoration: none;
   font-size: 12.5px;
 }
+
+.account-workbench .account-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+.account-heading h2 { margin: 0; flex: 1 1 auto; }
+.account-heading h2 span { margin-left: 8px; font-weight: normal; }
+.account-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.account-tabs a { color: var(--muted); text-decoration: none; padding: 8px 12px; border-bottom: 2px solid transparent; }
+.account-tabs a:hover, .account-tabs a.active { color: var(--text); border-color: var(--accent); }
+.account-preset { display: flex; flex-direction: column; align-items: flex-start; }
+.account-preset p { color: var(--muted); flex: 1; margin: 6px 0 12px; }
+.account-table { overflow-x: auto; max-width: 100%; margin-block: 8px; }
+.account-edit, .account-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.account-edit label { display: inline-flex; gap: 5px; align-items: center; }
+.account-edit input[type=number] { width: 95px; }
+.account-edit input[name=amount] { width: 170px; }
+.account-edit + .account-edit, .account-apply, .account-details { margin: 12px 0; }
+.account-filters [aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+.account-details > summary, .account-table summary { cursor: pointer; }
+.account-dialog { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 10px; max-width: min(460px, 92vw); }
+.account-dialog::backdrop { background: #0a0c12bb; }
+.account-dialog label { display: block; margin-bottom: 10px; }
+.account-dialog .toolbar { margin-top: 16px; justify-content: flex-end; }
+.account-attr-string { max-width: 700px; overflow-wrap: anywhere; }
+.account-workbench > .link { color: var(--accent); text-underline-offset: 3px; }
+.account-workbench select { padding: 5px 8px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 5px; }
+.account-workbench .pill.good { color: var(--ok); }

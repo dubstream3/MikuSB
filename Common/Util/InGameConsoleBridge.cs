@@ -40,6 +40,9 @@ public static class InGameConsoleBridge
 
     public static Func<IReadOnlyList<CurrencyDescriptor>>? GetCurrencyCatalog { get; set; }
 
+    public static Func<AccountAdminRequest, Task<AccountAdminResult>>? ManageAccountAsync { get; set; }
+    public static Func<string?, string?, int, string?, object>? SearchAccountCatalog { get; set; }
+
     public static Func<ServedDlcInfo>? GetServedDlc { get; set; }
 
     /// <summary>

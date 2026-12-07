@@ -15,7 +15,8 @@ public static class GameLaunchService
         ConfigManager.LoadConfig();
         EnsureInGameConsoleOptional();
         PatchDownloadService.EnsureAllPresent();
-        var options = LaunchOptions.FromConfig(extraGameArguments);
+        var (arguments, useHiddenDesktop) = SplitHiddenDesktopFlag(extraGameArguments);
+        var options = LaunchOptions.FromConfig(arguments, useHiddenDesktop: useHiddenDesktop);
         return Launch(options, true);
     }
 
@@ -28,7 +29,8 @@ public static class GameLaunchService
         ConfigManager.LoadConfig();
         EnsureInGameConsoleOptional();
 
-        var options = LaunchOptions.FromConfig(extraGameArguments);
+        var (arguments, useHiddenDesktop) = SplitHiddenDesktopFlag(extraGameArguments);
+        var options = LaunchOptions.FromConfig(arguments, useHiddenDesktop: useHiddenDesktop);
         return Launch(options, false);
     }
 
@@ -97,7 +99,8 @@ public static class GameLaunchService
                 .Where(File.Exists));
         }
 
-        var options = LaunchOptions.FromConfig(extraGameArguments, patchPaths);
+        var (arguments, useHiddenDesktop) = SplitHiddenDesktopFlag(extraGameArguments);
+        var options = LaunchOptions.FromConfig(arguments, patchPaths, useHiddenDesktop);
         return Launch(options, true);
     }
 
@@ -107,6 +110,15 @@ public static class GameLaunchService
         {
             cb = Marshal.SizeOf<STARTUPINFOW>()
         };
+        if (options.UseHiddenDesktop)
+        {
+            // Opt-in only: --hidden-desktop (or LaunchOptions.UseHiddenDesktop) runs the child
+            // on a private WinSta0 desktop so the operator's desktop never sees the window.
+            // The desktop stays alive for the whole process lifetime; closing the parent
+            // handle early can invalidate it. Default launches stay on the input desktop.
+            startupInfo.lpDesktop = HiddenDesktop.Name;
+            HiddenDesktop.Ensure();
+        }
 
         var commandLine = BuildCommandLine(options.GamePath, options.GameArguments);
         var workingDirectory = options.WorkingDirectory ?? Path.GetDirectoryName(options.GamePath)
@@ -371,6 +383,69 @@ public static class GameLaunchService
         public IntPtr hStdError;
     }
 
+    /// <summary>
+    ///     A private desktop under the current window station (WinSta0). The game is created
+    ///     with <c>STARTUPINFO.lpDesktop</c> pointing here, so its top-level windows are never
+    ///     part of the visible desktop: no taskbar button, no focus theft, no flashing.
+    /// </summary>
+    private static class HiddenDesktop
+    {
+        private static readonly object Sync = new();
+        private static IntPtr _handle;
+        private static string? _name;
+
+        public static string Name
+        {
+            get
+            {
+                if (_name is null)
+                {
+                    // A per-launcher name avoids colliding with a desktop left behind by an
+                    // earlier loader process whose child is still alive.
+                    _name = $"WinSta0\\MikuSB_QA_{Environment.ProcessId}";
+                }
+
+                return _name;
+            }
+        }
+
+        public static void Ensure()
+        {
+            if (_handle != IntPtr.Zero)
+                return;
+
+            lock (Sync)
+            {
+                if (_handle != IntPtr.Zero)
+                    return;
+
+                _handle = CreateDesktopW(
+                    $"MikuSB_QA_{Environment.ProcessId}",
+                    IntPtr.Zero,
+                    IntPtr.Zero,
+                    0,
+                    DesktopAccess.GenericAll,
+                    IntPtr.Zero);
+
+                if (_handle == IntPtr.Zero)
+                {
+                    var error = Marshal.GetLastWin32Error();
+                    throw new Win32Exception(error,
+                        $"CreateDesktopW failed (error {error}); refusing to launch the game on the visible desktop.");
+                }
+
+                Logger.Info($"Created hidden desktop {Name} (handle=0x{_handle.ToInt64():X}).");
+            }
+        }
+    }
+
+    [Flags]
+    private enum DesktopAccess : uint
+    {
+        GenericAll = 0x10000000
+    }
+
+
     [StructLayout(LayoutKind.Sequential)]
     private struct PROCESS_INFORMATION
     {
@@ -392,6 +467,15 @@ public static class GameLaunchService
         string? lpCurrentDirectory,
         ref STARTUPINFOW lpStartupInfo,
         out PROCESS_INFORMATION lpProcessInformation);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateDesktopW(
+        string lpszDesktop,
+        IntPtr lpszDevice,
+        IntPtr pDevmode,
+        int dwFlags,
+        DesktopAccess dwDesiredAccess,
+        IntPtr lpsa);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr VirtualAllocEx(
@@ -440,6 +524,24 @@ public static class GameLaunchService
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr hObject);
+
+    private static (string[] Arguments, bool UseHiddenDesktop) SplitHiddenDesktopFlag(
+        IEnumerable<string>? extraGameArguments)
+    {
+        var arguments = new List<string>();
+        var useHiddenDesktop = false;
+        foreach (var argument in extraGameArguments ?? [])
+        {
+            if (string.Equals(argument, "--hidden-desktop", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(argument, "-hidden-desktop", StringComparison.OrdinalIgnoreCase))
+            {
+                useHiddenDesktop = true;
+                continue;
+            }
+            arguments.Add(argument);
+        }
+        return (arguments.ToArray(), useHiddenDesktop);
+    }
 }
 
 public sealed class LaunchOptions
@@ -449,6 +551,8 @@ public sealed class LaunchOptions
     public string? WorkingDirectory { get; init; }
     public required IReadOnlyList<string> GameArguments { get; init; }
     public required IReadOnlyDictionary<string, string> EnvironmentVariables { get; init; }
+    /// <summary>Run the client on a private WinSta0 desktop (opt-in, e.g. --hidden-desktop).</summary>
+    public bool UseHiddenDesktop { get; init; }
 
     /// <param name="extraGameArguments">Arguments appended to the configured ones (command line, panel button).</param>
     /// <param name="patchPathsOverride">
@@ -456,7 +560,7 @@ public sealed class LaunchOptions
     ///     global patch list (and the in-game console loader that normally rides along with it) is not also loaded.
     /// </param>
     public static LaunchOptions FromConfig(IEnumerable<string>? extraGameArguments = null,
-        IReadOnlyList<string>? patchPathsOverride = null)
+        IReadOnlyList<string>? patchPathsOverride = null, bool useHiddenDesktop = false)
     {
         var config = ConfigManager.Config;
         var serverBaseDirectory = AppContext.BaseDirectory;
@@ -541,7 +645,8 @@ public sealed class LaunchOptions
             PatchPaths = patchPaths,
             WorkingDirectory = Path.GetFullPath(workingDirectory),
             GameArguments = gameArgs,
-            EnvironmentVariables = env
+            EnvironmentVariables = env,
+            UseHiddenDesktop = useHiddenDesktop
         };
     }
 

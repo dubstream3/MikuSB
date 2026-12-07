@@ -1,4 +1,5 @@
-﻿using System.Net.Sockets;
+using System.Collections.Concurrent;
+using System.Net.Sockets;
 using System.Net;
 using MikuSB.Util;
 using MikuSB.Internationalization;
@@ -12,7 +13,7 @@ public class SocketListener
 
     private static Socket? serverSocket;
 
-    public static readonly SortedList<long, SocketConnection> Connections = [];
+    public static readonly ConcurrentDictionary<long, SocketConnection> Connections = [];
 
     public static Type BaseConnection { get; set; } = typeof(SocketConnection);
 
@@ -97,7 +98,7 @@ public class SocketListener
     {
         if (socket == null) return;
 
-        if (Connections.Remove(socket.ConnectionId))
+        if (Connections.TryRemove(socket.ConnectionId, out _))
         {
             Logger.Info($"Connection #{socket.ConnectionId} with {socket.RemoteEndPoint} has been closed");
         }

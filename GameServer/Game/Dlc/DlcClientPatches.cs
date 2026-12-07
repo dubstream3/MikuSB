@@ -129,7 +129,7 @@ public static class DlcClientPatches
         60	3009	{5,9,1,2,1}	10	10	ordinary	{3,1}
         60	3005	{5,5,1,1,1}	11	10	ordinary	{3,1}
         60	3001	{4,3,1,1,3000}	12	10	ordinary	{3,1}
-        60	3013	{25,20,2,2}	13	10	ordinary	{1,50}
+        60	3013	{25,20,2,2,1}	13	10	ordinary	{1,50}
         61	3101	{3,1,13,1,1}	1	10	ordinary	{3,1}
         61	3102	{3,2,13,1,1}	2	10	ordinary	{3,1}
         61	3103	{3,3,13,1,1}	3	10	ordinary	{3,1}
@@ -695,6 +695,8 @@ public static class DlcClientPatches
         GachaTryActIdsToken,
         GachaTryActCountToken,
         GachaStopToken,
+        EraLoginSceneToken,
+        EraLoadingPicsToken,
     ];
 
     /// <summary>Placeholder in <see cref="GlobalTimeWindows"/>; replaced before the payload is sent.</summary>
@@ -1460,7 +1462,9 @@ public static class DlcClientPatches
         dstampPick(Repression_Chapter and Repression_Chapter.tbActivity, repRow)
         if Repression_Chapter then Repression_Chapter.nMikuEraRow = repRow end
         end
-        if era == 2 then
+        if era == 1 then
+        dstampPick(ChessLogic and ChessLogic.tbTimeConf, 1)
+        elseif era == 2 then
         dstampPick(DarkZone and DarkZone.tbTimeConf, 1)
         if DarkZone then
         DarkZone.nMikuEraRow = 1
@@ -1473,6 +1477,7 @@ public static class DlcClientPatches
         if type(DarkZone.tbLevelTimeConf) == [[table]] then
         dstampPick(DarkZone.tbLevelTimeConf[11], 1)
         end
+        DarkZone.GetOpenRegionControlIDs = function() DarkZone.tbOpenRegionControlIDs = {} return {} end
         end
         if DarkZoneConfig then
         DarkZoneConfig.tbConfig = DarkZoneConfig.tbConfig or {}
@@ -1492,6 +1497,7 @@ public static class DlcClientPatches
         if type(DarkZone.tbLevelTimeConf) == [[table]] then
         dstampPick(DarkZone.tbLevelTimeConf[35], 1)
         end
+        DarkZone.GetOpenRegionControlIDs = function() DarkZone.tbOpenRegionControlIDs = {} return {} end
         end
         if DarkZoneConfig then
         DarkZoneConfig.tbConfig = DarkZoneConfig.tbConfig or {}
@@ -1724,24 +1730,171 @@ public static class DlcClientPatches
         end
         end
         local function dzmapfix()
+        local function ensureDzWorldAndCfg(self)
+        if not DarkZoneClient or not DarkZoneConfig then return end
+        if (not DarkZoneClient.WorldName or DarkZoneClient.WorldName == [[ow_test]]) and type(DarkZoneClient.SetWorldName) == [[function]] then
+        pcall(DarkZoneClient.SetWorldName)
+        end
+        local wn = DarkZoneClient.WorldName
+        if not wn then return end
+        DarkZoneConfig.tbConfig = DarkZoneConfig.tbConfig or {}
+        if not DarkZoneConfig.tbMapDef then
+        pcall(function() DarkZoneConfig:LoadPointTypeDefine() end)
+        pcall(function() DarkZoneConfig:LoadInterationDefine() end)
+        pcall(function() DarkZoneConfig:LoadMapDef() end)
+        end
+        if not DarkZoneConfig.tbConfig[wn] then
+        pcall(function() DarkZoneConfig.tbConfig[wn] = DarkZoneConfig:LoadWorldData(wn) end)
+        end
+        local wc = DarkZoneConfig.tbConfig[wn]
+        if type(wc) == [[table]] then
+        if not DarkZoneConfig.LTPoint then DarkZoneConfig.LTPoint = wc.LTPoint end
+        if not DarkZoneConfig.RBPoint then DarkZoneConfig.RBPoint = wc.RBPoint end
+        end
+        if type(DarkZoneConfig.GetMapDef) == [[function]] then
+        local cfg = DarkZoneConfig:GetMapDef(wn)
+        if type(cfg) == [[table]] and self then
+        self.tbMapCfg = cfg
+        if cfg.MapSize and UE4 and UE4.FVector2D and (not self.SizeItems or self.SizeItems.X == 0) then
+        self.SizeItems = UE4.FVector2D(cfg.MapSize[1], cfg.MapSize[2])
+        self.halfSizeItems = self.SizeItems / 2
+        self.SizePanelMax = self.SizeItems * 4
+        self.delta = (self.SizePanelMax - self.SizeItems) / 2
+        if self.canvasItems then self.canvasItems:SetSize(self.SizePanelMax) end
+        if self.canvasPoints then self.canvasPoints:SetSize(self.SizePanelMax) end
+        if self.canvasRecordPoints then self.canvasRecordPoints:SetSize(self.SizePanelMax) end
+        if self.canvasPanelPieceLock then self.canvasPanelPieceLock:SetSize(self.SizePanelMax) end
+        if self.canvasPanelPieceInfo then self.canvasPanelPieceInfo:SetSize(self.SizePanelMax) end
+        if self.canvasPanelPieceLevelInfo then self.canvasPanelPieceLevelInfo:SetSize(self.SizePanelMax) end
+        end
+        if type(SetTexture) == [[function]] then
+        if self.ImgMap and cfg.ImgBigMap and cfg.ImgBigMap ~= 0 then
+        SetTexture(self.ImgMap, cfg.ImgBigMap)
+        end
+        if self.ImgBG and cfg.ImgBigMapBg and cfg.ImgBigMapBg ~= 0 then
+        SetTexture(self.ImgBG, cfg.ImgBigMapBg)
+        end
+        end
+        end
+        end
+        end
+        local function runDzInit(self, tbParam)
+        self.tbMapLevelPiece = self.tbMapLevelPiece or {}
+        self.tbAreaItems = self.tbAreaItems or {}
+        ensureDzWorldAndCfg(self)
+        return self:DarkZoneInit(tbParam)
+        end
         local function patchMap(cls)
         if type(cls) ~= [[table]] or type(cls.PalInit) ~= [[function]] or cls.bMikuDzMapFix then return end
         cls.bMikuDzMapFix = true
         local oldPalInit = cls.PalInit
         cls.PalInit = function(self, tbParam)
         if Launch and type(Launch.GetType) == [[function]] and LaunchType and Launch.GetType() == LaunchType.DARKZONE and type(self.DarkZoneInit) == [[function]] then
-        self.tbMapLevelPiece = self.tbMapLevelPiece or {}
-        self.tbAreaItems = self.tbAreaItems or {}
-        if DarkZoneConfig and DarkZoneClient and DarkZoneClient.WorldName and type(DarkZoneConfig.tbConfig) == [[table]] then
-        local wc = DarkZoneConfig.tbConfig[DarkZoneClient.WorldName]
-        if type(wc) == [[table]] then
-        if not DarkZoneConfig.LTPoint then DarkZoneConfig.LTPoint = wc.LTPoint end
-        if not DarkZoneConfig.RBPoint then DarkZoneConfig.RBPoint = wc.RBPoint end
-        end
-        end
-        return self:DarkZoneInit(tbParam)
+        return runDzInit(self, tbParam)
         end
         return oldPalInit(self, tbParam)
+        end
+        local oldOnInit = cls.OnInit
+        cls.OnInit = function(self, tbParam)
+        if type(self.DarkZoneInit) == [[function]] and Launch and type(Launch.GetType) == [[function]] and LaunchType and Launch.GetType() == LaunchType.DARKZONE then
+        return runDzInit(self, tbParam)
+        end
+        if type(oldOnInit) == [[function]] then
+        return oldOnInit(self, tbParam)
+        end
+        end
+        end
+        local function allocSmallTip(mapW, TipType, ActorId, ShowBg)
+        if type(TipType) ~= [[number]] and type(ActorId) == [[number]] then
+        TipType = ActorId
+        ActorId = nil
+        end
+        if not DarkZoneMapPointType or type(DarkZoneMapPointType.GetWidgetPath) ~= [[function]] then return nil end
+        local widgetPath = DarkZoneMapPointType:GetWidgetPath(TipType)
+        local widget = widgetPath and LoadWidget and LoadWidget(widgetPath)
+        if not widget then return nil end
+        if mapW and mapW.Map and mapW.Map.PanelPoint then
+        mapW.Map.PanelPoint:AddChild(widget)
+        widget.wSlot = UE4.UWidgetLayoutLibrary.SlotAsCanvasSlot(widget)
+        if widget.wSlot then
+        widget.wSlot:SetAutoSize(true)
+        local anchor = UE4.FAnchors(0.5, 0.5)
+        widget.wSlot:SetAlignment(UE4.FVector2D(0.5, 0.5))
+        widget.wSlot:SetAnchors(anchor)
+        end
+        widget.parent = mapW
+        if ActorId and type(mapW.tbUsedTip) == [[table]] then
+        mapW.tbUsedTip[ActorId] = widget
+        end
+        if WidgetUtils and WidgetUtils.Collapsed then WidgetUtils.Collapsed(widget) end
+        end
+        return widget
+        end
+        local function patchSmallMap(cls)
+        if type(cls) ~= [[table]] or cls.bMikuDzSmallMapFix then return end
+        cls.bMikuDzSmallMapFix = true
+        if type(cls.AllocTipToSmall) ~= [[function]] then
+        cls.AllocTipToSmall = allocSmallTip
+        end
+        end
+        if DarkZoneClient and type(DarkZoneClient.UpdatePoints) == [[function]] and not DarkZoneClient.bMikuDzSmallPtsFix then
+        DarkZoneClient.bMikuDzSmallPtsFix = true
+        local oldUpdPts = DarkZoneClient.UpdatePoints
+        DarkZoneClient.UpdatePoints = function(mapWidget, ...)
+        if mapWidget and type(mapWidget.AllocTipToSmall) ~= [[function]] then
+        mapWidget.AllocTipToSmall = allocSmallTip
+        end
+        return oldUpdPts(mapWidget, ...)
+        end
+        end
+        if DarkZone and type(DarkZone.SetMainTaskActor) == [[function]] and not DarkZone.bMikuDzTaskActorFix then
+        DarkZone.bMikuDzTaskActorFix = true
+        local oldSetTask = DarkZone.SetMainTaskActor
+        DarkZone.SetMainTaskActor = function(InTaskActor)
+        if not DarkZoneClient or not DarkZoneClient.gameMode or not DarkZoneClient.gameMode.taskActor then return end
+        return oldSetTask(InTaskActor)
+        end
+        end
+        if DarkZone and type(DarkZone.GetCharacterInfo) == [[function]] and not DarkZone.bMikuDzCharInfoFix then
+        DarkZone.bMikuDzCharInfoFix = true
+        local oldGetChar = DarkZone.GetCharacterInfo
+        DarkZone.GetCharacterInfo = function(...)
+        local tempStub = false
+        if DarkZoneClient and not DarkZoneClient.gameMode then
+        local gm = nil
+        if UE4 and UE4.UGameplayStatics and GetGameIns then
+        local okg, res = pcall(UE4.UGameplayStatics.GetGameMode, GetGameIns())
+        if okg and res then gm = res end
+        end
+        if gm and type(gm.GetReturnPos) == [[function]] then
+        DarkZoneClient.gameMode = gm
+        else
+        tempStub = true
+        DarkZoneClient.gameMode = { GetReturnPos = function()
+        if UE4 and UE4.UGameplayStatics and GetGameIns then
+        local okp, pc = pcall(UE4.UGameplayStatics.GetPlayerController, GetGameIns(), 0)
+        local pawn = okp and pc and pc:K2_GetPawn()
+        if pawn then return pawn:K2_GetActorLocation() end
+        end
+        return UE4.FVector(0, 0, 0)
+        end }
+        end
+        end
+        local okc, r1, r2 = pcall(oldGetChar, ...)
+        if tempStub and DarkZoneClient then DarkZoneClient.gameMode = nil end
+        if okc then return r1, r2 end
+        return nil
+        end
+        end
+        if DarkZone and type(DarkZone.SaveFightData) == [[function]] and not DarkZone.bMikuDzSaveFix then
+        DarkZone.bMikuDzSaveFix = true
+        local oldSave = DarkZone.SaveFightData
+        DarkZone.SaveFightData = function(cb, ...)
+        local oks, err = pcall(oldSave, cb, ...)
+        if not oks then
+        if UI and type(UI.CloseConnection) == [[function]] then pcall(UI.CloseConnection) end
+        if type(cb) == [[function]] then pcall(cb) end
+        end
         end
         end
         local function patchBigMap(cls)
@@ -1811,10 +1964,56 @@ public static class DlcClientPatches
         return r
         end
         end
+        if DarkZoneClient and type(DarkZoneClient.GetMapPointDetail) == [[function]] and not DarkZoneClient.bMikuDzPtDetailFix then
+        DarkZoneClient.bMikuDzPtDetailFix = true
+        local oldGetDet = DarkZoneClient.GetMapPointDetail
+        DarkZoneClient.GetMapPointDetail = function(tbParam)
+        if type(tbParam) == [[table]] and tbParam.type == 4 and DarkZoneConfig and type(DarkZoneConfig.GetPointDefineByTypeId) == [[function]] then
+        return DarkZoneConfig:GetPointDefineByTypeId(tbParam.type)
+        end
+        return oldGetDet(tbParam)
+        end
+        end
+        if DarkZoneClient and type(DarkZoneClient.IsFishPoint) == [[function]] and not DarkZoneClient.bMikuDzFishPtFix then
+        DarkZoneClient.bMikuDzFishPtFix = true
+        local oldIsFish = DarkZoneClient.IsFishPoint
+        DarkZoneClient.IsFishPoint = function(tbCfg)
+        if type(tbCfg) == [[table]] and not tbCfg.ClassName and tbCfg.Index and DarkZoneConfig and type(DarkZoneConfig.GetInteractionDefineById) == [[function]] then
+        local def = DarkZoneConfig:GetInteractionDefineById(tbCfg.Index)
+        if type(def) == [[table]] and def.ClassName == [[FishPoint]] then
+        return true, (tbCfg.CustomParam and tbCfg.CustomParam[4]) or 0
+        end
+        end
+        return oldIsFish(tbCfg)
+        end
+        end
+        local function patchDlc3BigMap(cls)
+        if type(cls) ~= [[table]] or cls.bMikuDlc3BigMapFix then return end
+        cls.bMikuDlc3BigMapFix = true
+        if type(cls.SwitchRightPanelState) == [[function]] then
+        local oldSwitch = cls.SwitchRightPanelState
+        cls.SwitchRightPanelState = function(self, tbParam, InCallback)
+        local cb = InCallback
+        if type(tbParam) == [[table]] and cb and DarkZoneClient and type(DarkZoneClient.Teleport) == [[function]] and tbParam.Id then
+        cb = function()
+        DarkZoneClient.Teleport(tbParam)
+        if UI and type(UI.CloseByName) == [[function]] then
+        UI.CloseByName([[Dlc3BigMap]])
+        end
+        end
+        end
+        return oldSwitch(self, tbParam, cb)
+        end
+        end
+        end
         local okm, mc = pcall(require, [[UMG.Fight.Widgets.DarkFight.uw_fight_dark_map]])
         if okm then patchMap(mc) end
         local okb, bc = pcall(require, [[UMG.Fight.Widgets.DarkFight.uw_fight_dark_bigmap]])
         if okb then patchBigMap(bc) end
+        local ok3, c3 = pcall(require, [[UMG.Fight.Widgets.Dlc03Fight.uw_fight_dlc03_bigmap]])
+        if ok3 then patchDlc3BigMap(c3) end
+        local oks, sc = pcall(require, [[UMG.Fight.Widgets.DarkFight.uw_fight_dark_smallmap]])
+        if oks then patchSmallMap(sc) end
         for k, v in pairs(package.loaded) do
         if type(k) == [[string]] then
         local lk = string.lower(k)
@@ -1822,6 +2021,10 @@ public static class DlcClientPatches
         patchMap(v)
         elseif string.find(lk, [[uw_fight_dark_bigmap]], 1, true) then
         patchBigMap(v)
+        elseif string.find(lk, [[uw_fight_dlc03_bigmap]], 1, true) then
+        patchDlc3BigMap(v)
+        elseif string.find(lk, [[uw_fight_dark_smallmap]], 1, true) then
+        patchSmallMap(v)
         end
         end
         end
@@ -2649,6 +2852,7 @@ public static class DlcClientPatches
         end
         local wnum = MikuPoolNum
         local nRaw = {} local nOpen = {} local nSet = {}
+        MikuOpenedIds = {}
         -- Every patch build re-times the whole gacha.txt (the Windows table puts the entire backlog in a
         -- handful of 2026 windows), so the rows of a pinned era are inside their window in no build at
         -- all: that slice of gacha.txt and of gacha_group.txt is simply not in the table the client
@@ -2697,6 +2901,7 @@ public static class DlcClientPatches
         info.tbPoolTime = w and { w[1], w[2] } or nil
         elseif open then
         table.insert(nSet, tostring(id))
+        table.insert(MikuOpenedIds, id)
         info.tbPoolTime = { lo, hi }
         elseif leave then
         -- Deliberately no assignment.
@@ -2744,12 +2949,37 @@ public static class DlcClientPatches
         end
         end
         MikuDispRow = {}
-        local rows = MikuRosterRows
-        if MIKU_ACT_FLOOR == 0 or not rows or #rows == 0 then return true end
+        if MIKU_ACT_FLOOR == 0 then return true end
+        local have = {}
+        for _, cur in ipairs(Gacha.tbDisplayGroup) do
+        if cur and cur.nGachaId then have[cur.nGachaId] = true end
+        end
+        local add = {}
+        for _, row in ipairs(MikuRosterRows or {}) do
+        if row and row.nGachaId and not have[row.nGachaId] then
+        have[row.nGachaId] = true
+        table.insert(add, row)
+        end
+        end
+        local openIds = {}
+        for _, id in ipairs(MikuOpenedIds or {}) do
+        if id ~= 1 and id ~= 2 and id ~= 3 and not have[id] then
+        table.insert(openIds, id)
+        end
+        end
+        table.sort(openIds, function(a, b) return math.max(a, b) == a and a ~= b end)
+        for _, id in ipairs(openIds) do
+        local info = Gacha.tbGacha and Gacha.tbGacha[id]
+        local gn = (info and info.sDes and info.sDes ~= [[]]) and ([[gacha.]] .. tostring(info.sDes) .. [[_name]]) or [[gacha.gacha4]]
+        local row = { nId = 2000 - (-id), sGroupName = gn, nGroupIcon = nil, nGropMark = 1, nGachaId = id }
+        have[id] = true
+        table.insert(add, row)
+        end
+        if #add == 0 then return true end
         -- The shipped file lists the era groups first, so prepend instead of appending them behind the
-        -- permanent and starter pools the table already carries. Re-insert in reverse to keep file order.
-        for i = #rows, 1, -1 do
-        local row = rows[i]
+        -- permanent and starter pools the table already carries. Re-insert in reverse to keep order.
+        for i = #add, 1, -1 do
+        local row = add[i]
         table.insert(Gacha.tbDisplayGroup, 1, row)
         MikuDispRow[row.nGachaId] = row
         end
@@ -2944,6 +3174,48 @@ public static class DlcClientPatches
             new(1011, "gacha.10010_name", 0L, 1, 11),
             new(1012, "gacha.10011_name", 0L, 1, 12),
         },
+        // Era 3 (DLC 3, 1.3 Verdurous Holiday, 2023-11-02 .. 2023-12-14):
+        //   - Mauxir-Shadow Ka (pool 13, 10012) + Alloy Truth (pool 14, 10013)
+        //   - Acacia-Kaguya rerun (pool 4, 10003) + Pine Aurora (pool 5, 10004)
+        [3] = new GachaRosterRow[]
+        {
+            new(1013, "gacha.10012_name", 0L, 1, 13),
+            new(1014, "gacha.10013_name", 0L, 1, 14),
+            new(1004, "gacha.10003_name", 0L, 1, 4),
+            new(1005, "gacha.10004_name", 0L, 1, 5),
+        },
+        // Era 4 (DLC 4, 1.4 Perilous Snowpath, 2023-12-14 .. 2024-01-18):
+        //   - Tess-The Magician (pool 15, 10014) + Ace Joker (pool 16, 10015)
+        //   - Chenxing-Ethereal Cloud rerun (pool 7, 10006) + Anti-Evil Ward (pool 8, 10007)
+        [4] = new GachaRosterRow[]
+        {
+            new(1015, "gacha.10014_name", 0L, 1, 15),
+            new(1016, "gacha.10015_name", 0L, 1, 16),
+            new(1007, "gacha.10006_name", 0L, 1, 7),
+            new(1008, "gacha.10007_name", 0L, 1, 8),
+        },
+        // Era 5 (DLC 5, 1.5 Gradient of Souls, 2024-01-18 .. 2024-03-07):
+        //   - Katya-Blue Bolt (pool 17, 10016) + Neptune Nova (pool 18, 10017)
+        //   - Haru-Absconditus rerun (pool 10, 10009) + 16-Psyche (pool 11, 10010)
+        [5] = new GachaRosterRow[]
+        {
+            new(1017, "gacha.10016_name", 0L, 1, 17),
+            new(1018, "gacha.10017_name", 0L, 1, 18),
+            new(1010, "gacha.10009_name", 0L, 1, 10),
+            new(1011, "gacha.10010_name", 0L, 1, 11),
+        },
+        // Era 6 (DLC 6, 1.6 Fogbound Dream / Skyward Blaze, 2024-03-07 .. 2024-04-18):
+        //   - Eatchel-The Cub (pool 19, 10018) + Blitzing Fangs (pool 20, 10019)
+        //   - Mauxir-Shadow Ka / Acacia-Kaguya reruns (pools 13, 14, 4, 5)
+        [6] = new GachaRosterRow[]
+        {
+            new(1019, "gacha.10018_name", 0L, 1, 19),
+            new(1020, "gacha.10019_name", 0L, 1, 20),
+            new(1013, "gacha.10012_name", 0L, 1, 13),
+            new(1014, "gacha.10013_name", 0L, 1, 14),
+            new(1004, "gacha.10003_name", 0L, 1, 4),
+            new(1005, "gacha.10004_name", 0L, 1, 5),
+        },
         [35] = new GachaRosterRow[]
         {
             new(13, "card.girl013_suits", 130510006L, 1, 191),
@@ -3017,6 +3289,89 @@ public static class DlcClientPatches
     /// Runs against the assembly that is actually serving - validating archived copies proves nothing
     /// about the deployed payloads, which is exactly how three regressions slipped through.
     /// </summary>
+    /// <summary>Replaced by the pinned era's login scene path in <see cref="DlcEraVisualsFor"/>.</summary>
+    public const string EraLoginSceneToken = "MIKU_ERA_LOGIN_SCENE";
+
+    /// <summary>Replaced by the pinned era's loading picture id list in <see cref="DlcEraVisualsFor"/>.</summary>
+    public const string EraLoadingPicsToken = "MIKU_ERA_LOAD_PICS";
+
+    /// <summary>
+    /// Switches the client's loading screen rotation (<c>Loading.tbLoadConf</c>) and dynamic login
+    /// scene (<c>LoginBG.tbCfg[2]</c>) to match the pinned DLC era, and restores the shipped tables
+    /// cleanly when pinning is turned off (<c>era == 0</c>).
+    /// </summary>
+    public const string DlcEraVisuals = """
+        local function eravis()
+        local era = MIKU_ACT_ERA
+        local scene = [[MIKU_ERA_LOGIN_SCENE]]
+        local pics = MIKU_ERA_LOAD_PICS
+        if MikuVisEra == era and MikuVisScene == scene then return true end
+        local touched = false
+        if Loading and Loading.tbLoadConf then
+        if not MikuRawLoadConf then
+        MikuRawLoadConf = {}
+        for k, v in pairs(Loading.tbLoadConf) do MikuRawLoadConf[k] = v end
+        end
+        if era == 0 or not pics or #pics == 0 then
+        local restore = {}
+        for k, v in pairs(MikuRawLoadConf) do restore[k] = v end
+        Loading.tbLoadConf = restore
+        else
+        local nextConf = {}
+        for i, picId in ipairs(pics) do
+        nextConf[i] = { nId = i, nPicture = picId, sTitle = [[]], sContent = [[]], tbCondition = {}, nRate = 50, nTipPos = 0, nRandomDesGroup = 0, tbFightID = nil }
+        end
+        Loading.tbLoadConf = nextConf
+        end
+        if Loading.LoadConfig and not MikuLoadCfgHooked then
+        MikuLoadCfgHooked = true
+        local rawLoad = Loading.LoadConfig
+        Loading.LoadConfig = function(...)
+        local r = rawLoad(...)
+        MikuRawLoadConf = nil
+        MikuVisEra = nil
+        if MikuVisApply then MikuVisApply() end
+        return r
+        end
+        end
+        touched = true
+        end
+        if LoginBG and LoginBG.tbCfg then
+        if era == 0 or scene == [[]] then
+        LoginBG.tbCfg[2] = nil
+        else
+        LoginBG.tbCfg[2] = { widget = { 2, scene }, music = [[BGM|UI|Login]] }
+        end
+        touched = true
+        end
+        if touched then
+        MikuVisEra = era
+        MikuVisScene = scene
+        end
+        return touched
+        end
+        MikuVisApply = function()
+        local ok, r = pcall(eravis)
+        return ok and r
+        end
+        MikuVisApply()
+        """;
+
+    /// <summary>Binds the pinned era's login scene and loading screen ids into <see cref="DlcEraVisuals"/>.</summary>
+    public static string DlcEraVisualsFor(uint eraId)
+    {
+        var scene = EraLoginPakService.GetLoginScenePath(eraId) ?? "";
+        var pics = EraLoginPakService.GetLoadingPictureIds(eraId);
+        var picsLua = pics.Count == 0
+            ? "{}"
+            : "{" + string.Join(",", pics.Select(p => p.ToString(CultureInfo.InvariantCulture))) + "}";
+
+        return DlcEraVisuals
+            .Replace(ActivationEraToken, eraId.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace(EraLoginSceneToken, scene, StringComparison.Ordinal)
+            .Replace(EraLoadingPicsToken, picsLua, StringComparison.Ordinal);
+    }
+
     public static IReadOnlyList<string> AuditEraPayloads(long floor = 1750000000L, long stop = 1760000000L, uint era = 32)
     {
         var payloads = new (string Name, string Body)[]
@@ -3028,7 +3383,10 @@ public static class DlcClientPatches
             // Rendered a second time with a real roster: the empty roster used above renders as {} and
             // would never exercise the rows the DLC payload actually ships.
             (nameof(GachaPoolWindows) + "#2", GachaPoolWindowsFor(floor, stop, 2)),
+            (nameof(GachaPoolWindows) + "#3", GachaPoolWindowsFor(floor, stop, 3)),
             (nameof(GachaPoolWindows) + "#35", GachaPoolWindowsFor(floor, stop, 35)),
+            (nameof(DlcEraVisuals), DlcEraVisualsFor(9)),
+            (nameof(DlcEraVisuals) + "#off", DlcEraVisualsFor(0)),
             (nameof(IbshopWindows), IbshopWindowsFor(floor, era)),
             (nameof(FarmWarWindows), FarmWarWindowsFor(floor, era)),
         };

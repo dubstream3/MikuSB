@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using MikuSB.Enums.Packet;
 using MikuSB.GameServer.Game.Player;
 using MikuSB.GameServer.Server.Packet;
+using MikuSB.Proto;
 using MikuSB.TcpSharp;
 using MikuSB.Util;
 using System.Buffers;
@@ -14,6 +16,11 @@ public class Connection(Socket socket, IPEndPoint remote) : SocketConnection(soc
     private static readonly Logger Logger = new("GameServer");
 
     public PlayerInstance? Player { get; set; }
+
+    private static readonly ConcurrentDictionary<int, SemaphoreSlim> AccountGates = [];
+
+    // Login, authenticated packets, and the admin workbench share this gate.
+    internal static SemaphoreSlim AccountGate(int uid) => AccountGates.GetOrAdd(uid, _ => new(1, 1));
 
     /// <summary>online/online.json Id the client asked for with ReqOnlineRoom(303), 0 when unknown.</summary>
     public uint OnlineRoomId { get; set; }
@@ -74,7 +81,7 @@ public class Connection(Socket socket, IPEndPoint remote) : SocketConnection(soc
                     case PacketFraming.TwoByteBigEndianLength:
                         Framing = decodedPacket.Framing;
                         LogPacket("Recv", decodedPacket.CmdId, decodedPacket.Body.ToArray(),Framing);
-                        await HandlePacket(decodedPacket.CmdId, decodedPacket.Body.ToArray());
+                        await DispatchPacket(decodedPacket.CmdId, decodedPacket.Body.ToArray());
                         break;
 
                     case PacketFraming.Control:
@@ -101,6 +108,24 @@ public class Connection(Socket socket, IPEndPoint remote) : SocketConnection(soc
             Socket.Close();
         }
         Stop();
+    }
+
+    private async Task DispatchPacket(ushort opcode, byte[] payload)
+    {
+        var player = Player;
+        if (player == null || opcode is CmdIds.ReqLogin or CmdIds.ReqReconnect)
+        {
+            if (IsOnline) await HandlePacket(opcode, payload);
+            return;
+        }
+
+        var gate = AccountGate(player.Uid);
+        await gate.WaitAsync();
+        try
+        {
+            if (IsOnline) await HandlePacket(opcode, payload);
+        }
+        finally { gate.Release(); }
     }
 
     private async Task HandlePacket(ushort opcode, byte[] payload)

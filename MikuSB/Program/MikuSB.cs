@@ -68,19 +68,7 @@ public class MikuSB
         await LoaderManager.InitSdkServer();
         LoaderManager.InitPacket();
 
-        LoaderManager.InitDatabase();
-        if (!DatabaseHelper.LoadAllData)
-        {
-            var t = Task.Run(() =>
-            {
-                while (!DatabaseHelper.LoadAllData) // wait for all data to be loaded
-                    Thread.Sleep(100);
-            });
-
-            await t.WaitAsync(new CancellationToken());
-
-            Logger.Info(I18NManager.Translate("Server.ServerInfo.LoadedItem", I18NManager.Translate("Word.Database")));
-        }
+        await LoaderManager.InitDatabase();
 
         Logger.Warn(I18NManager.Translate("Server.ServerInfo.WaitForAllDone"));
 

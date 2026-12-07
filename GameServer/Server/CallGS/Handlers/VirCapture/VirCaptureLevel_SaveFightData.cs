@@ -20,6 +20,7 @@ public class VirCaptureLevel_SaveFightData : CallGSHandler<VirCaptureSaveFightDa
         var player = context.Connection.Player!;
         var sync = new NtfSyncPlayer();
         VirCaptureStateHelper.SetPointState(player, (uint)req.LevelId, (uint)req.RegionId, 2u, sync);
+        VirCaptureTaskState.AdvanceType18ForPoint(player, (uint)req.LevelId, (uint)req.RegionId, sync);
 
         DatabaseHelper.SaveDatabaseType(player.Data);
 

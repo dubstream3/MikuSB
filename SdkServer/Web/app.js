@@ -2580,6 +2580,8 @@ const MOD_STRINGS = {
     'mods.dir.game': '游戏 mods 目录',
     'mods.dir.local': '服务端 mod 配置目录',
     'mods.rescan': '重新扫描',
+    'mods.openDir': '打开 Mod 目录',
+    'mods.openDirOk': '已打开 Mod 目录：{0}',
     'mods.drop.title': '拖拽 .pak / .zip 到此处，或点击选择文件导入',
     'mods.drop.sub': '支持未加密 UE4 .pak 直接覆盖导入；.zip 若内含统一格式 mod.json 则按整体项目纳管，否则按散文件解压。',
     'mods.uploading': '正在上传 {0}（{1}%）…',
@@ -2644,6 +2646,8 @@ const MOD_STRINGS = {
     'mods.dir.game': 'Game mods folder',
     'mods.dir.local': 'Server mod config folder',
     'mods.rescan': 'Rescan',
+    'mods.openDir': 'Open Mod Folder',
+    'mods.openDirOk': 'Opened Mod folder: {0}',
     'mods.drop.title': 'Drop a .pak or .zip here, or click to select a file',
     'mods.drop.sub': 'Unencrypted UE4 .pak overwrites directly. A .zip with mod.json is managed as one project; otherwise its .pak files are extracted individually.',
     'mods.uploading': 'Uploading {0} ({1}%)…',
@@ -2691,6 +2695,8 @@ Object.keys(MOD_STRINGS).forEach((lang) => {
   STRINGS[lang] = Object.assign(STRINGS[lang] || {}, MOD_STRINGS[lang]);
 });
 
+installAccountWorkbenchStrings();
+
 function t(key, ...args) {
   const table = STRINGS[state.lang] || {};
   let value = table[key];
@@ -2737,7 +2743,13 @@ function hideLogin() {
 }
 
 async function api(path, options = {}) {
-  const init = { method: options.method || 'GET', headers: { Authorization: 'Bearer ' + state.token } };
+  const init = {
+    method: options.method || 'GET',
+    headers: {
+      Authorization: 'Bearer ' + state.token,
+      'X-Admin-Lang': state.lang || 'zh_CN'
+    }
+  };
   if (options.body !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(options.body);
@@ -3092,7 +3104,7 @@ async function renderAccounts(page) {
         <td>${account.ban_type && account.ban_type !== 'None' ? '<span class="pill bad">' + esc(account.ban_type) + '</span>' : esc(t('accounts.normal'))}</td>
         <td class="mono small">${esc((account.permissions || []).join(', '))}</td>
         <td class="right">
-          <a class="link" href="#/players/${esc(account.uid)}">${esc(t('accounts.detail'))}</a>
+          <a class="link" href="#/accounts/${esc(account.uid)}/presets">${esc(t('accounts.detail'))}</a>
           <button class="ghost danger" data-del="${esc(account.uid)}" data-name="${esc(account.username)}">${esc(t('accounts.delete'))}</button>
         </td>
       </tr>`
@@ -4377,7 +4389,10 @@ async function renderMods() {
   view.innerHTML = `
     <div class="setup-row" style="justify-content:space-between;">
       <h2 style="margin:0;">${esc(t('mods.title'))}</h2>
-      <button id="mod-rescan" class="secondary">${esc(t('mods.rescan'))}</button>
+      <div class="setup-row" style="gap:8px;margin:0;">
+        <button id="mod-open-dir" class="secondary">${esc(t('mods.openDir'))}</button>
+        <button id="mod-rescan" class="secondary">${esc(t('mods.rescan'))}</button>
+      </div>
     </div>
     ${snap.game_running ? '<div class="callout warn">' + esc(t('mods.gameRunning')) + '</div>' : ''}
     ${dlBannerHtml}
@@ -4409,6 +4424,15 @@ async function renderMods() {
 
     ${ignored.length ? '<p class="note mono">' + esc(t('mods.ignored', ignored.join(', '))) + '</p>' : ''}
   `;
+
+  document.getElementById('mod-open-dir').onclick = async () => {
+    try {
+      const res = await api('/mods/open-dir', { method: 'POST', body: {} });
+      toast(t('mods.openDirOk', res.path || snap.game_mods_dir || ''));
+    } catch (error) {
+      reportError(error);
+    }
+  };
 
   document.getElementById('mod-rescan').onclick = async () => {
     try {
@@ -4558,6 +4582,7 @@ async function route() {
   const parts = hash.split('/').filter(Boolean);
   try {
     if (parts[0] === 'setup') await renderSetup();
+    else if (parts[0] === 'accounts' && parts[2]) await renderAccountWorkbench(Number(parts[1]), parts[2]);
     else if (parts[0] === 'accounts') await renderAccounts(parts[1] ? Number(parts[1]) : undefined);
     else if (parts[0] === 'players') await renderPlayer(Number(parts[1] || 0));
     else if (parts[0] === 'replay') await renderReplay();

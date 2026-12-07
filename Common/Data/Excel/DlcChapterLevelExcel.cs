@@ -10,6 +10,7 @@ namespace MikuSB.Data.Excel;
 [ResourceEntity("dlc/dlc1/chapter/level.json")]
 public class DlcChapterLevelExcel : ExcelResource, ILevelRewardConfig
 {
+    public string? I18n { get; set; }
     public uint ID { get; set; }
     [JsonExtensionData] public IDictionary<string, JToken> ExtraData { get; set; } = new Dictionary<string, JToken>();
 
@@ -27,6 +28,8 @@ public class DlcChapterLevelExcel : ExcelResource, ILevelRewardConfig
 public class DlcChapterExcel : ExcelResource
 {
     public uint ID { get; set; }
+    [JsonProperty("DLCID")] public JToken? DlcIdRaw { get; set; }
+    [JsonProperty("Level")] public JToken? LevelsRaw { get; set; }
     [JsonProperty("StarAward")] public JToken? StarAwardRaw { get; set; }
 
     public override uint GetId() => ID;

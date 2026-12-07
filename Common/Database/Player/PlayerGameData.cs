@@ -34,6 +34,10 @@ public class PlayerGameData : BaseDatabaseDataHelper
     /// </summary>
     public bool CurrencySeeded { get; set; }
 
+    // Persisted independently of the wallet so a rollback survives subsequent logins.
+    [SugarColumn(DefaultValue = "0")]
+    public bool InitialBootstrapSeeded { get; set; }
+
     /// <summary>
     /// Per-shop refresh bookkeeping for the main shop tabs: which period window the stored goods and
     /// the purchase counters belong to, and how many manual refreshes were already paid for. Kept as

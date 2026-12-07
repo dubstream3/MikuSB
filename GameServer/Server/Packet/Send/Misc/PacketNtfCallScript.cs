@@ -112,7 +112,7 @@ public class PacketNtfCallScript : BasePacket
 
     public PacketNtfCallScript(PlayerInstance Player) : base(CmdIds.NtfScript)
     {
-        Player.BuildPlayerAttr(true);
+        Player.BuildPlayerAttr();
         var proto = new NtfCallScript
         {
             Api = SyncApi,

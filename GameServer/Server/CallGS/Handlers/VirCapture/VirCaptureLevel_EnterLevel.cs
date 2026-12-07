@@ -1,5 +1,6 @@
 using MikuSB.Data;
 using MikuSB.Data.Excel;
+using MikuSB.Database;
 using MikuSB.GameServer.Game.Player;
 using MikuSB.Proto;
 using MikuSB.Util;
@@ -19,6 +20,7 @@ public class VirCaptureLevel_EnterLevel : CallGSHandler<VirCaptureEnterLevelPara
     private const uint OffMapId = 1;
     private const uint OffDayNight = 7;
     private const uint OffMapLevel = 8;
+    private const uint OffBossIdStart = 11;
     private static readonly Random Random = new();
 
     protected override Task<CallGSResult> HandleAsync(CallGSContext context, VirCaptureEnterLevelParam req)
@@ -54,6 +56,8 @@ public class VirCaptureLevel_EnterLevel : CallGSHandler<VirCaptureEnterLevelPara
 
         var sync = new NtfSyncPlayer();
         EnsureMapState(player, (uint)req.LevelId, sync);
+        VirCaptureTaskState.ReconcileType18Points(player, (uint)req.LevelId, sync);
+        DatabaseHelper.SaveDatabaseType(player.Data);
 
         var rsp = $"{{\"nSeed\":{Random.Next(1, 1_000_000_000)}}}";
         return Task.FromResult(CallGSResult.Ok(rsp, sync));
@@ -68,6 +72,16 @@ public class VirCaptureLevel_EnterLevel : CallGSHandler<VirCaptureEnterLevelPara
         EnsureMapAttr(player, slotStart + OffMapId, levelId, sync);
         EnsureMapAttr(player, slotStart + OffDayNight, 1, sync);
         EnsureMapAttr(player, slotStart + OffMapLevel, 1, sync);
+
+        // Seed wild island boss slot (Off_BossId_Start = 11 -> IndexId 1 or 2 in boss.txt)
+        // when unset so PalSystem:NotifyLuaTick resolves a valid boss monster ID and spawns it.
+        var bossAttr = player.Attributes.Get(GroupId, slotStart + OffBossIdStart);
+        if (bossAttr == null || bossAttr.Val == 0)
+        {
+            var pickedIndex = (uint)Random.Next(1, 3);
+            bossAttr = player.Attributes.Set(GroupId, slotStart + OffBossIdStart, pickedIndex);
+            player.Attributes.SyncTo(sync, bossAttr);
+        }
     }
 
     private static uint FindOrAllocateMapSlot(PlayerInstance player, uint levelId)

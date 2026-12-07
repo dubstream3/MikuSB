@@ -86,17 +86,25 @@ internal static class Rogue3DSettlement
         payload["tbMonsterDropRiki"] = new JsonArray();
 
         var mode = season ? "season" : "normal";
+        var sync = new NtfSyncPlayer();
+
+        if (cleared)
+        {
+            var resetSync = season
+                ? player.Rogue3DManager.ResetSeasonLevel()
+                : player.Rogue3DManager.ResetLevel();
+            sync.Custom.Add(resetSync.Custom);
+        }
 
         if (!cleared || diffId == 0 || diffId > LevelPassSlots)
         {
             Logger.Info(
                 $"Rogue3D {mode} settlement for uid={player.Uid} diffId={diffId} cleared={cleared}: " +
                 "no difficulty clear counter written.");
-            return ValueTask.FromResult<(JsonNode, NtfSyncPlayer?)>((payload, null));
+            return ValueTask.FromResult<(JsonNode, NtfSyncPlayer?)>((payload, sync.Custom.Count > 0 ? sync : null));
         }
 
         var attr = player.Attributes.Add(AttrIds.Rogue3D.Gid, LevelPassStartSid + diffId, 1);
-        var sync = new NtfSyncPlayer();
         player.Attributes.SyncTo(sync, attr);
         DatabaseHelper.SaveDatabaseType(player.Data);
 

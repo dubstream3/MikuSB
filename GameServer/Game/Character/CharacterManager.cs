@@ -10,11 +10,11 @@ using MikuSB.Util.Extensions;
 
 namespace MikuSB.GameServer.Game.Character;
 
-public class CharacterManager(PlayerInstance player) : BasePlayerManager(player)
+public class CharacterManager(PlayerInstance player, CharacterData? workingCopy = null) : BasePlayerManager(player)
 {
     private static readonly Logger Log = new("Character");
 
-    public CharacterData CharacterData { get; } = DatabaseHelper.GetInstanceOrCreateNew<CharacterData>(player.Uid);
+    public CharacterData CharacterData { get; } = workingCopy ?? DatabaseHelper.GetInstanceOrCreateNew<CharacterData>(player.Uid);
     public async ValueTask<CharacterInfo?> AddCharacter(ItemTypeEnum genre, uint detail, uint particular, uint level = 1, uint star = 1, bool sendPacket = true)
     {
         var characterId = GameResourceTemplateId.FromGdpl((uint)genre,detail,particular,1);
@@ -108,7 +108,7 @@ public class CharacterManager(PlayerInstance player) : BasePlayerManager(player)
         }
     }
 
-    public async ValueTask RepairCharacterWeapons()
+    public async ValueTask RepairCharacterWeapons(bool save = true)
     {
         var changed = false;
         var equippedWeaponIds = new HashSet<uint>();
@@ -116,8 +116,9 @@ public class CharacterManager(PlayerInstance player) : BasePlayerManager(player)
         foreach (var character in CharacterData.Characters)
         {
             var weapon = Player.InventoryManager.GetWeaponItem(character.WeaponUniqueId);
-            if (weapon == null)
+            if (weapon == null || equippedWeaponIds.Contains(weapon.UniqueId))
             {
+                weapon = null;
                 var cardData = GameData.CardData.Values.FirstOrDefault(x =>
                     GameResourceTemplateId.FromGdpl(x.Genre, x.Detail, x.Particular, x.Level) == character.TemplateId);
                 if (cardData?.DefaultWeaponGPDL.Count >= 4)
@@ -157,7 +158,7 @@ public class CharacterManager(PlayerInstance player) : BasePlayerManager(player)
             }
         }
 
-        if (!changed)
+        if (!changed || !save)
             return;
 
         DatabaseHelper.SaveDatabaseType(CharacterData);
