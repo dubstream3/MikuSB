@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using MikuSB.GameServer.Game.Rogue3D;
 
 namespace MikuSB.GameServer.Server.CallGS.Handlers.Rogue3D;
 
@@ -7,14 +8,19 @@ namespace MikuSB.GameServer.Server.CallGS.Handlers.Rogue3D;
 [CallGSApi("Rogue3D_SeasonLevelReset")]
 public class Rogue3D_SeasonLevelReset : CallGSHandler
 {
-    protected override Task<CallGSResult> HandleAsync(CallGSContext context, string param)
+    private const uint SeasonDiffId = 100;
+
+    protected override async Task<CallGSResult> HandleAsync(CallGSContext context, string param)
     {
-        var sync = context.Player.Rogue3DManager.ResetSeasonLevel();
+        var player = context.Connection.Player!;
+        await Rogue3DLineupHelper.EnsureModeLineupsAsync(player, sendPacket: true);
+        var sync = player.Rogue3DManager.ResetSeasonLevel();
         var rsp = new JsonObject
         {
             ["tbLevelAward"] = new JsonArray(),
-            ["tbMonsterDropRiki"] = new JsonArray()
+            ["tbMonsterDropRiki"] = new JsonArray(),
+            ["nDiffId"] = SeasonDiffId
         };
-        return Task.FromResult(CallGSResult.Ok(rsp.ToJsonString(), sync));
+        return CallGSResult.Ok(rsp.ToJsonString(), sync);
     }
 }

@@ -28,6 +28,8 @@ public static class EraLoginPakService
     private const int PakVersionV8A = 8;
     private const string MountPoint = "../../../";
     private const string StartupLoginEntryPath = "Game/Content/Startup/Settings/login.txt";
+    private const string LoadingEntryPath = "Game/Content/Settings/chapter/loading.txt";
+    private const string MapConfigEntryPath = "Game/Content/Settings/map/map.txt";
     private const string LegacyLoginEntryPath = "Game/Content/Settings/function/loginscreen.txt";
 
     private static readonly Logger Log = new(nameof(EraLoginPakService));
@@ -155,6 +157,28 @@ public static class EraLoginPakService
                 (LegacyLoginEntryPath, Encoding.UTF8.GetBytes(BuildLegacyLoginScreenCsv(scenePath)))
             };
 
+            var loadingPics = GetLoadingPictureIds(eraId);
+            if (loadingPics.Count > 0)
+            {
+                entries.Add((LoadingEntryPath, Encoding.UTF8.GetBytes(BuildChapterLoadingCsv(loadingPics))));
+            }
+
+            // Keep MapId 11 (OWLevel_01) bound to BP_DarkZoneGameMode across every pinned era so hot-switching
+            // via /dlc 2 from another era (e.g. DLC 1/3/35) while the game is already running still boots
+            // DarkZoneGameMode instead of PC 3.6's BP_GameBaseMode (missing DarkFight HUD & ViewDistance fix).
+            if (eraId != 2)
+            {
+                var mapFixRoot = ResolveResourceBundleRoot("Dlc2Orig");
+                if (mapFixRoot is not null)
+                {
+                    var mapFixPath = Path.Combine(mapFixRoot, "Game", "Content", "Settings", "map", "map.txt");
+                    if (File.Exists(mapFixPath))
+                    {
+                        entries.Add((MapConfigEntryPath, File.ReadAllBytes(mapFixPath)));
+                    }
+                }
+            }
+
             // Era-specific isolated overrides (1.2 Dark01 map tiles, 1.3 original plots/dialogue + Dlc03 island map tiles)
             var bundleDirName = eraId switch
             {
@@ -202,11 +226,14 @@ public static class EraLoginPakService
 
     private static string? ResolveResourceBundleRoot(string folderName)
     {
-        var candidates = new[]
+        var configured = ConfigManager.Config?.Path?.ResourcePath;
+        var candidates = new List<string>
         {
             Path.Combine(Directory.GetCurrentDirectory(), "Resources", folderName),
             Path.Combine(AppContext.BaseDirectory, "Resources", folderName),
         };
+        if (!string.IsNullOrWhiteSpace(configured))
+            candidates.Insert(0, Path.Combine(configured, folderName));
         foreach (var dir in candidates)
         {
             if (Directory.Exists(Path.Combine(dir, "Game", "Content")))
@@ -225,6 +252,20 @@ public static class EraLoginPakService
         "ID\tloginscreen\tmusic\r\n" +
         "1\t{2,'/Game/Plot/CgPlot/Login_Plots/PoltAsset/Scene/login_bg001.login_bg001'}\tBGM|UI|Login\r\n" +
         $"2\t{{2,'{scenePath}'}}\tBGM|UI|Login\r\n";
+
+    private static string BuildChapterLoadingCsv(IReadOnlyList<int> picIds)
+    {
+        var sb = new StringBuilder();
+        sb.Append("xxx_3211697152\tA\tA\tA\tA\tA\tA\tA\tA\tA\r\n");
+        sb.Append("ID\tComment\tPicture\tTitle\tContent\tCondition\tRate\tTipsPos\tRandomDesGroup\tFightID\r\n");
+        for (var i = 0; i < picIds.Count; i++)
+        {
+            var id = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var picId = picIds[i].ToString(System.Globalization.CultureInfo.InvariantCulture);
+            sb.Append(id).Append('\t').Append(id).Append('\t').Append(picId).Append("\t\t\t\t50\t\t\t\r\n");
+        }
+        return sb.ToString();
+    }
 
     private static byte[] BuildPakV8A(IReadOnlyList<(string EntryPath, byte[] Bytes)> entries)
     {

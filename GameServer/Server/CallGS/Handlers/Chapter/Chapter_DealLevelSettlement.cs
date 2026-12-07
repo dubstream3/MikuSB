@@ -21,6 +21,7 @@ using MikuSB.GameServer.Server.CallGS.Handlers.VirCapture;
 using MikuSB.GameServer.Server.CallGS.Handlers.DarkZone;
 using MikuSB.GameServer.Server.CallGS.Handlers.Defend;
 using MikuSB.GameServer.Server.CallGS.Handlers.Online;
+using MikuSB.GameServer.Server.CallGS.Handlers.OnlineBoss;
 using MikuSB.GameServer.Server.CallGS.Handlers.Repression;
 using MikuSB.GameServer.Server.CallGS.Handlers.WorldBoss;
 using MikuSB.GameServer.Server.CallGS.Handlers.FarmWar;
@@ -290,6 +291,11 @@ public class Chapter_DealLevelSettlement : CallGSHandler<DealLevelSettlementPara
             return await RepressionSettlement.HandleLevelSettlementAsync(player, tbParam);
         }
 
+        if (string.Equals(sCmd, "OnlineBoss_LevelSettlement", StringComparison.Ordinal))
+        {
+            return await OnlineBossSettlement.HandleLevelSettlementAsync(player, tbParam);
+        }
+
         // DLC 爬塔 (Runaway / climb tower) settles over the same wrapped channel with
         // sCmd = "ClimbTower_LevelSettlement" (Launch/Classes/ClimbTowerBattleLogic.lua:41 ->
         // DLC/ClimbTower/ClimbTower.lua:632 -> Reconnect.Send_SettleInfo); the direct CallGS API is never
@@ -348,24 +354,21 @@ public class Chapter_DealLevelSettlement : CallGSHandler<DealLevelSettlementPara
         return (tbParam?.DeepClone() ?? new JsonObject(), null);
     }
 
-    private static async ValueTask<(JsonNode Payload, NtfSyncPlayer? Sync)> HandleNewPrologueSettlementAsync(
+    internal static async ValueTask<(JsonNode Payload, NtfSyncPlayer? Sync)> HandleNewPrologueSettlementAsync(
         PlayerInstance player,
         JsonNode? tbParam)
     {
         var request = tbParam?.Deserialize<NewPrologueSettlementParam>(CallGSJson.Options);
         if (request == null || request.LevelId == 0)
         {
-            Logger.Error($"Invalid plot settlement payload: {tbParam?.ToJsonString() ?? "null"}");
+            Logger.Error($"Invalid new prologue settlement payload: {tbParam?.ToJsonString() ?? "null"}");
             return (new JsonObject { ["sErr"] = "error.BadParam" }, new NtfSyncPlayer());
         }
 
-        if (!player.QuestManager.IsPlotLevel(request.LevelId))
-            return BuildEmptyNewPrologueResponse(tbParam);
-
-        var result = await player.QuestManager.SettlePlotLevelAsync(request.LevelId);
+        var result = await player.QuestManager.SettleNewPrologueLevelAsync(request.LevelId);
         if (result == null)
         {
-            Logger.Error($"Rejected plot settlement: levelId={request.LevelId}");
+            Logger.Error($"Rejected new prologue settlement: levelId={request.LevelId}");
             return (new JsonObject { ["sErr"] = "error.BadParam" }, new NtfSyncPlayer());
         }
 
@@ -374,15 +377,6 @@ public class Chapter_DealLevelSettlement : CallGSHandler<DealLevelSettlementPara
             response["bWaitServer"] = bWaitServer?.DeepClone();
         response["tbShowAward"] = FlattenRewardCategories(result.Value.Rewards);
         return (response, result.Value.Sync);
-    }
-
-    private static (JsonNode Payload, NtfSyncPlayer? Sync) BuildEmptyNewPrologueResponse(JsonNode? tbParam)
-    {
-        var response = new JsonObject();
-        if (tbParam is JsonObject source && source.TryGetPropertyValue("bWaitServer", out var bWaitServer))
-            response["bWaitServer"] = bWaitServer?.DeepClone();
-        response["tbShowAward"] = new JsonArray();
-        return (response, null);
     }
 
     private static JsonArray FlattenRewardCategories(JsonArray categories)

@@ -374,6 +374,66 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager(player)
         }
     }
 
+    public async ValueTask<QuestSettlementResult?> SettleNewPrologueLevelAsync(uint levelId)
+    {
+        if (!GameData.ChapterLevelData.TryGetValue(levelId, out var levelConfig))
+            return null;
+
+        if (levelConfig.IsPlot())
+            return await SettlePlotLevelAsync(levelId);
+
+        await settlementLock.WaitAsync();
+        try
+        {
+            var levelState = Player.Attributes.GetOrCreate(LevelStateGroupId, levelId);
+            var levelPass = Player.Attributes.GetOrCreate(LevelPassGroupId, levelId);
+            var isFirstClear = (levelState.Val & LevelStarMask) == 0 && levelPass.Val == 0;
+            var changed = false;
+            var sync = new NtfSyncPlayer();
+
+            if (isFirstClear)
+            {
+                await Player.RewardManager.GrantLevelRewardsAsync(levelConfig, true, levelId, sync);
+                changed = true;
+            }
+
+            // Chapter.Req_NewPrologueSettlement does not send nStar (Chapter.lua:1143-1149),
+            // while Chapter 25's star chest (uw_levelprologue_levelitem_popup.lua:51) requires
+            // all 12 stars across 10121..10124.
+            if ((levelState.Val & LevelStarMask) != LevelStarMask)
+            {
+                levelState.Val |= LevelStarMask;
+                Player.Attributes.SyncTo(sync, levelState);
+                changed = true;
+            }
+
+            if (levelPass.Val == 0)
+            {
+                levelPass.Val = 1;
+                Player.Attributes.SyncTo(sync, levelPass);
+                changed = true;
+            }
+
+            if (changed)
+            {
+                Logger.Info($"New prologue combat settlement saved. uid={Player.Uid} levelId={levelId} " +
+                            $"stateVal={levelState.Val} passVal={levelPass.Val}");
+                DatabaseHelper.SaveDatabaseType(Player.Data);
+                DatabaseHelper.SaveDatabaseType(Player.InventoryManager.InventoryData);
+                DatabaseHelper.SaveDatabaseType(Player.CharacterManager.CharacterData);
+            }
+
+            var rewards = isFirstClear
+                ? Player.RewardManager.ResolveLevelRewards(levelConfig, true, levelId)
+                : new JsonArray();
+            return new QuestSettlementResult(rewards, sync);
+        }
+        finally
+        {
+            settlementLock.Release();
+        }
+    }
+
     public bool IsPlotLevel(uint levelId) =>
         GameData.ChapterLevelData.TryGetValue(levelId, out var levelConfig) && levelConfig.IsPlot();
 
@@ -441,8 +501,9 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager(player)
         return predecessorIds.Length == 0 || predecessorIds.Any(id => GetPassCount(id) > 0);
     }
 
-    public bool SyncGuideLevelPassData(JsonNode? payload)
+    public bool SyncGuideLevelPassData(JsonNode? payload, out NtfSyncPlayer? sync)
     {
+        sync = null;
         if (payload is not JsonObject root || root["tbData"] is not JsonArray rows)
             return false;
 
@@ -462,18 +523,35 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager(player)
         }
 
         var changed = false;
+        var pendingSync = new NtfSyncPlayer();
         foreach (var (levelId, passCount) in updates)
         {
             var attr = Player.Attributes.GetOrCreate(LevelPassGroupId, levelId);
-            if (passCount <= attr.Val)
-                continue;
+            if (passCount > attr.Val)
+            {
+                attr.Val = passCount;
+                Player.Attributes.SyncTo(pendingSync, attr);
+                changed = true;
+            }
 
-            attr.Val = passCount;
-            changed = true;
+            if (passCount > 0 && GameData.ChapterLevelData.TryGetValue(levelId, out var levelConfig))
+            {
+                var desiredState = levelConfig.IsPlot() ? (1u << 8) : LevelStarMask;
+                var stateAttr = Player.Attributes.GetOrCreate(LevelStateGroupId, levelId);
+                if ((stateAttr.Val & desiredState) != desiredState)
+                {
+                    stateAttr.Val |= desiredState;
+                    Player.Attributes.SyncTo(pendingSync, stateAttr);
+                    changed = true;
+                }
+            }
         }
 
         if (changed)
+        {
             DatabaseHelper.SaveDatabaseType(Player.Data);
+            sync = pendingSync;
+        }
 
         return true;
     }

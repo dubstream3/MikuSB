@@ -18,7 +18,7 @@ namespace MikuSB.GameServer.Server.CallGS.Handlers.OnlineBoss;
 [CallGSApi("OnlineBoss_CheckOpenAct")]
 public class OnlineBoss_CheckOpenAct : CallGSHandler
 {
-    protected override Task<CallGSResult> HandleAsync(CallGSContext context, string param)
+    protected override async Task<CallGSResult> HandleAsync(CallGSContext context, string param)
     {
         // Row ids follow the client table layout: OnlineBoss.tbTimeList[1] is the DLC 3 boss
         // (nOnlineLevel 5), [2] DLC 4 (8), [3] DLC 5 (9), [4] DLC 6 (14), and the file keeps one row per
@@ -37,7 +37,7 @@ public class OnlineBoss_CheckOpenAct : CallGSHandler
         if (rowId == 0)
         {
             Logger.GetByClassName().Warn($"No online boss table row for DLC {pinnedId}.");
-            return Task.FromResult(CallGSResult.Ok("{\"bOpen\":false}"));
+            return CallGSResult.Ok("{\"bOpen\":false}");
         }
 
         var (start, end) = DlcRuntimeOverrides.Window();
@@ -55,7 +55,13 @@ public class OnlineBoss_CheckOpenAct : CallGSHandler
         {
             var attr = player.Attributes.Set(AttrIds.OnlineBoss.Gid, AttrIds.OnlineBoss.ActivitySid, rowId);
             player.Attributes.SyncTo(sync, attr);
+            Database.DatabaseHelper.SaveDatabaseType(player.Data);
         }
+
+        await MikuSB.GameServer.Server.Packet.Recv.Login.HandlerReqLogin.SendClientPatch(
+            context.Connection,
+            nameof(DlcClientPatches.OnlineBossBossIdFix),
+            DlcClientPatches.OnlineBossBossIdFix);
 
         var response = new JsonObject
         {
@@ -65,6 +71,6 @@ public class OnlineBoss_CheckOpenAct : CallGSHandler
             ["nEndTime"] = end
         };
 
-        return Task.FromResult(CallGSResult.Ok(response.ToJsonString(), sync));
+        return CallGSResult.Ok(response.ToJsonString(), sync);
     }
 }

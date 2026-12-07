@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using MikuSB.Data;
+using MikuSB.GameServer.Game.Rogue3D;
 
 namespace MikuSB.GameServer.Server.CallGS.Handlers.Rogue3D;
 
@@ -7,14 +9,21 @@ namespace MikuSB.GameServer.Server.CallGS.Handlers.Rogue3D;
 [CallGSApi("Rogue3D_LevelReset")]
 public class Rogue3D_LevelReset : CallGSHandler
 {
-    protected override Task<CallGSResult> HandleAsync(CallGSContext context, string param)
+    protected override async Task<CallGSResult> HandleAsync(CallGSContext context, string param)
     {
-        var sync = context.Player.Rogue3DManager.ResetLevel();
+        var player = context.Connection.Player!;
+        await Rogue3DLineupHelper.EnsureModeLineupsAsync(player, sendPacket: true);
+        var curDiff = player.Attributes.GetValue(AttrIds.Rogue3D.Gid, AttrIds.Rogue3D.CurDiffSid);
+        if (curDiff == 0)
+            curDiff = 1;
+
+        var sync = player.Rogue3DManager.ResetLevel();
         var rsp = new JsonObject
         {
             ["tbLevelAward"] = new JsonArray(),
-            ["tbMonsterDropRiki"] = new JsonArray()
+            ["tbMonsterDropRiki"] = new JsonArray(),
+            ["nDiffId"] = curDiff
         };
-        return Task.FromResult(CallGSResult.Ok(rsp.ToJsonString(), sync));
+        return CallGSResult.Ok(rsp.ToJsonString(), sync);
     }
 }

@@ -301,6 +301,30 @@ public static class GameData
 
     /// <summary>异绪消解任务板 (girlrush/girlrushaward.json), keyed by SeasonId*1000+Index.</summary>
     public static Dictionary<uint, GirlRushAwardExcel> GirlRushAwardData { get; private set; } = [];
+
+    /// <summary>联机首领 / 凛铁交锋关卡 (dlc/onlineboss/level.json), keyed by ID.</summary>
+    public static Dictionary<uint, OnlineBossLevelExcel> OnlineBossLevelData { get; private set; } = [];
+
+    /// <summary>联机首领期号与关卡列表 (dlc/onlineboss/timelist.json), keyed by Id.</summary>
+    public static Dictionary<uint, OnlineBossTimeExcel> OnlineBossTimeData { get; private set; } = [];
+
+    /// <summary>联机首领累计伤害奖励 (dlc/onlineboss/reward.json), keyed by ActId*1000+Id.</summary>
+    public static Dictionary<uint, OnlineBossRewardExcel> OnlineBossRewardData { get; private set; } = [];
+
+    /// <summary>冰原哨所 / 压抑区章节表 (dlc/Repression/chapter.json).</summary>
+    public static List<RepressionChapterExcel> RepressionChapterList { get; private set; } = [];
+
+    /// <summary>冰原哨所关卡表 (dlc/Repression/level.json), keyed by ID.</summary>
+    public static Dictionary<uint, RepressionLevelExcel> RepressionLevelData { get; private set; } = [];
+
+    /// <summary>冰原哨所积分档位奖励 (dlc/Repression/award.json), keyed by Ver in file order (1-based index).</summary>
+    public static Dictionary<uint, List<RepressionAwardExcel>> RepressionAwardsByVer { get; private set; } = [];
+
+    /// <summary>冰原哨所活动开放期号 (dlc/Repression/opentime.json), keyed by AID.</summary>
+    public static Dictionary<uint, RepressionOpenTimeExcel> RepressionOpenTimeData { get; private set; } = [];
+
+    /// <summary>悖论迷宫冒险等级奖励 (dlc/rogue3d/server_05_levelaward_list.json), keyed by ActId -> Level.</summary>
+    public static Dictionary<uint, Dictionary<uint, Rogue3DLevelAwardExcel>> Rogue3DLevelAwardsByAct { get; private set; } = [];
 }
 
 public static class GameResourceTemplateId

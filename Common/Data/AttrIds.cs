@@ -181,6 +181,30 @@ public static class AttrIds
         public const uint Gid = 120;
         public const uint ActivitySid = 1;
         public const uint AwardSid = 2;
+
+        /// <summary>OnlineBoss.Damage_Group (OnlineBoss.lua:8) - max damage per level id.</summary>
+        public const uint DamageGid = 119;
+    }
+
+    public static class Repression
+    {
+        /// <summary>Repression_Chapter.GroupID (Repression_Chapter.lua:9).</summary>
+        public const uint Gid = 31;
+        public const uint ActivitySid = 1;
+        public const uint ScoreAwardSid = 2;
+        public const uint TotalScoreSid = 3;
+        public const uint FirstEnterSid = 6;
+        public const uint TempLevelIdSid = 11;
+        public const uint TempScoreSid = 12;
+        public const uint TempTeamStartSid = 13;
+        public const uint ChapterScoreStartSid = 100;
+        public const uint RecordTeamStartSid = 200;
+        public const uint DiffDotSid = 551;
+        public const uint MaxChapter = 10;
+        public const uint MaxDifficult = 10;
+        public const uint TeamSlotCount = 3;
+        public const uint TeamItemStride = 5;
+        public const uint RecordTeamStride = 15;
     }
 
     public static class Defend

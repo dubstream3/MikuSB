@@ -2296,9 +2296,6 @@ public static class DlcClientPatches
         end
         end
         local function dzviewfix()
-        if not DarkZone or type(DarkZone.OnLevelStart) ~= [[function]] or DarkZone.bMikuDzViewFix then return end
-        DarkZone.bMikuDzViewFix = true
-        local oldStart = DarkZone.OnLevelStart
         local function restoreViewDist()
         pcall(function()
         if UE4 and UE4.UKismetSystemLibrary and UE4.UKismetSystemLibrary.ExecuteConsoleCommand and type(GetGameIns) == [[function]] then
@@ -2306,15 +2303,40 @@ public static class DlcClientPatches
         end
         end)
         end
-        DarkZone.OnLevelStart = function(...)
-        local r = oldStart(...)
+        local function scheduleRestore()
         restoreViewDist()
         pcall(function()
         if UE4 and UE4.Timer and UE4.Timer.Add then
         UE4.Timer.Add(0.5, restoreViewDist)
+        UE4.Timer.Add(1.5, restoreViewDist)
         end
         end)
+        end
+        if DarkZone and type(DarkZone.OnLevelStart) == [[function]] and not DarkZone.bMikuDzViewFix then
+        DarkZone.bMikuDzViewFix = true
+        local oldStart = DarkZone.OnLevelStart
+        DarkZone.OnLevelStart = function(...)
+        local r = oldStart(...)
+        scheduleRestore()
         return r
+        end
+        end
+        if Map and type(Map.Enter) == [[function]] and not Map.bMikuDzViewFix then
+        Map.bMikuDzViewFix = true
+        local oldEnter = Map.Enter
+        Map.Enter = function(nMapID, ...)
+        local r = oldEnter(nMapID, ...)
+        if nMapID == 11 or nMapID == 35 then
+        scheduleRestore()
+        end
+        return r
+        end
+        end
+        if Map and type(Map.GetCurrentID) == [[function]] then
+        local curId = Map.GetCurrentID()
+        if curId == 11 or curId == 35 then
+        scheduleRestore()
+        end
         end
         end
         local function lwfix()
@@ -7076,5 +7098,34 @@ public static class DlcClientPatches
     /// no forbidden characters (validated by .temp/compose_final.py). Guard variables are unchanged, so
     /// a client that already executed v15/v16/v17 simply skips the resent code.
     /// </summary>
+    public const string OnlineBossBossIdFix = """
+        local function patchObLevel(cfg)
+        if type(cfg) == [[table]] and not cfg.nBossID and type(cfg.tbMonster) == [[table]] and type(cfg.tbMonster[1]) == [[table]] then
+        cfg.nBossID = tonumber(cfg.tbMonster[1][1])
+        end
+        end
+        local function obBossApply()
+        if not OnlineBossLevel then return end
+        if type(OnlineBossLevel.tbLevel) == [[table]] then
+        for _, cfg in pairs(OnlineBossLevel.tbLevel) do patchObLevel(cfg) end
+        end
+        if type(OnlineBossLevel.Get) == [[function]] and not OnlineBossLevel.bMikuBossIdGet then
+        OnlineBossLevel.bMikuBossIdGet = true
+        local oldGet = OnlineBossLevel.Get
+        OnlineBossLevel.Get = function(...)
+        local cfg = oldGet(...)
+        patchObLevel(cfg)
+        return cfg
+        end
+        end
+        end
+        obBossApply()
+        if DLC_Logic and type(DLC_Logic.InitFuncObj) == [[function]] and not DLC_Logic.bMikuObBossHook then
+        DLC_Logic.bMikuObBossHook = true
+        local oldInit = DLC_Logic.InitFuncObj
+        DLC_Logic.InitFuncObj = function(...) local r = oldInit(...) obBossApply() return r end
+        end
+        """;
+
     public const string ZBugHostFinalFix = ZBugHostClarityFix + "\n" + ZBugHostCoreFix + "\n" + ZBugHostShotFix;
 }

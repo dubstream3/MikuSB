@@ -6,6 +6,7 @@ using MikuSB.GameServer.Game.Activity;
 using MikuSB.GameServer.Game.AlienDefense;
 using MikuSB.GameServer.Game.Dlc;
 using MikuSB.GameServer.Game.Player;
+using MikuSB.GameServer.Game.Rogue3D;
 using MikuSB.GameServer.Game.WorldBoss;
 using MikuSB.GameServer.Game.FarmWar;
 using MikuSB.GameServer.Game.StarWish;
@@ -245,6 +246,7 @@ public class HandlerReqLogin : Handler
         // a formation, because the level entry is gated on a non-empty formation. Seeded before the
         // login snapshot is serialized so the first attribute sync already carries the bag.
         AssaultOpsBag.EnsureSeeded(connection.Player);
+        await Rogue3DLineupHelper.EnsureModeLineupsAsync(connection.Player, sendPacket: false);
         // Roll the monthly sign-in status back to "pending" when the stored stamp is not today.
         // Sign.CheckSignPop (Activity/Sign.lua:278) only pops the window while the status is below 2,
         // and the client never writes these attributes itself, so without this a player could sign in
@@ -297,6 +299,14 @@ public class HandlerReqLogin : Handler
             Logger.Info($"Repaired the alien defense companion unlocks for uid={account.Uid}.");
         player.QuestManager.MigrateChapterStarAwardMasks();
         connection.Player.Connection = connection;
+        // Loading -> MainMap runs synchronously when RspLogin arrives (Event.Logined -> GoToMainLevel ->
+        // Map.Open(2)), before PushDlcWindowOverrides executes. Preload already registered Misc.GM and
+        // Loading.Loading, so push DlcEraVisuals ahead of RspLogin/RspReconnect to update Loading.tbLoadConf
+        // even after a runtime /dlc switch without restarting the client.
+        await SendClientPatch(
+            connection,
+            nameof(DlcClientPatches.DlcEraVisuals),
+            DlcClientPatches.DlcEraVisualsFor(DlcRuntimeOverrides.EffectiveDlcId));
         var splitSupportCards = connection.Player.InventoryManager.InventoryData.SupportCards.Count > SupportCardLoginSplitThreshold;
         await connection.SendPacket(reconnect
             ? new PacketRspReconnect(connection.Player!, !splitSupportCards)
@@ -696,6 +706,7 @@ public class HandlerReqLogin : Handler
         // Function table id 49 is the DLC entry gate; its PRE_LEVEL condition points at 1.4 chapter
         // stages, so the lobby button keeps its lock on a pinned legacy era - see DlcLegacyEntryUnlock.
         await SendClientPatch(connection, nameof(DlcClientPatches.DlcLegacyEntryUnlock), DlcClientPatches.DlcLegacyEntryUnlock);
+        await SendClientPatch(connection, nameof(DlcClientPatches.OnlineBossBossIdFix), DlcClientPatches.OnlineBossBossIdFix);
 
         var tryActIds = GachaTryService.SelectEraActIds();
         var tryGroups = GachaTryService.SelectTryGroupIds();
@@ -815,6 +826,7 @@ public class HandlerReqLogin : Handler
         // Function table id 49 is the DLC entry gate; its PRE_LEVEL condition points at 1.4 chapter
         // stages, so the lobby button keeps its lock on a pinned legacy era - see DlcLegacyEntryUnlock.
         await SendClientPatch(connection, nameof(DlcClientPatches.DlcLegacyEntryUnlock), DlcClientPatches.DlcLegacyEntryUnlock);
+        await SendClientPatch(connection, nameof(DlcClientPatches.OnlineBossBossIdFix), DlcClientPatches.OnlineBossBossIdFix);
         // Cartoons: the framework helper hides only the top Stack UI, so a cartoon played from a panel
         // that sits on top of the dorm lets the dorm HUD poke through its four corners (entering 心意寄语
         // stacks Dlc35Main -&gt; Dorm -&gt; message panel). Misc/UE4.lua is required by Preload.lua:17, so
