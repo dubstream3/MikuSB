@@ -19,6 +19,7 @@ public class CardExcel : ExcelResource
     public int AppearID { get; set; }
     public List<uint> DefaultWeaponGPDL { get; set; } = [];
     [JsonProperty("profile")] public List<List<int>> Profile { get; set; } = [];
+    public List<List<int>> SameConvert { get; set; } = [];
     public List<List<int>> Pieces { get; set; } = [];
     public List<int> Attribute { get; set; } = [];
     [JsonProperty("SpineID")] public uint SpineId { get; set; }

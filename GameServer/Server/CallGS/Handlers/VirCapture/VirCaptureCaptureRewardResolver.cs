@@ -52,7 +52,7 @@ internal static class VirCaptureCaptureRewardResolver
                     loaded[id] = new VirCaptureLevelRegionReward
                     {
                         PalType = ReadInt(token["PalType"]),
-                        Rewards1 = token["Rewards1"]?.ToObject<List<uint>>() ?? []
+                        Rewards1 = ReadUIntList(token["Rewards1"])
                     };
                 }
             }
@@ -83,8 +83,8 @@ internal static class VirCaptureCaptureRewardResolver
                 foreach (var token in array)
                 {
                     var regionId = ReadUInt(token["RegionId"]);
-                    var boss = token["Boss"]?.ToObject<List<uint>>();
-                    if (regionId == 0 || boss == null || boss.Count < 4)
+                    var boss = ReadUIntList(token["Boss"]);
+                    if (regionId == 0 || boss.Count < 4)
                         continue;
 
                     loaded.TryAdd(regionId, boss);
@@ -100,6 +100,19 @@ internal static class VirCaptureCaptureRewardResolver
     {
         public int PalType { get; init; }
         public List<uint> Rewards1 { get; init; } = [];
+    }
+
+    private static List<uint> ReadUIntList(JToken? token)
+    {
+        if (token is not JArray array)
+            return [];
+
+        var list = new List<uint>(array.Count);
+        foreach (var entry in array)
+        {
+            list.Add(ReadUInt(entry));
+        }
+        return list;
     }
 
     private static uint ReadUInt(JToken? token)

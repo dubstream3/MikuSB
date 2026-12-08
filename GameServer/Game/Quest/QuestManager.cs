@@ -189,7 +189,16 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager(player)
     /// so a value that is merely injected into a sync packet never reaches the saved player data.
     /// Lower existing values are raised, never lowered, and an existing pass count is kept.
     /// </summary>
-    public int SeedAllLevelStates(bool chapterOnly = false)
+    internal static readonly HashSet<uint> NewPrologueLevelIds =
+    [
+        10121, 50171, 10122, 50172, 10123, 50173, 10124, 50174
+    ];
+    internal const uint NewPrologueFinalLevelId = 50174;
+    private const uint GuideGroupId = 4;
+    private const uint GuidePrologueStepSid = 0;
+    private const uint GuidePrologueCompletedValue = 5;
+
+    public int SeedAllLevelStates(bool chapterOnly = false, bool includeNewPrologue = true)
     {
         var owners = ResolveSeedOwners();
         var seeded = 0;
@@ -197,6 +206,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager(player)
         foreach (var (levelId, levelType) in owners)
         {
             if (chapterOnly && levelType != SeedLevelType.Chapter) continue;
+            if (!includeNewPrologue && NewPrologueLevelIds.Contains(levelId)) continue;
             var desiredState = SeedState(levelType);
             var state = Player.Attributes.Get(LevelStateGroupId, levelId);
             if (state == null)
@@ -447,7 +457,12 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager(player)
         {
             var levelState = Player.Attributes.GetOrCreate(LevelStateGroupId, levelId);
             if ((GetLevelState(QuestLevelType.Chapter, levelId) & (1u << 8)) != 0)
-                return new QuestSettlementResult(new JsonArray(), Player.RewardManager.BuildFullSync());
+            {
+                var replaySync = Player.RewardManager.BuildFullSync();
+                if (EnsureNewPrologueGuideCompleted(levelId, replaySync))
+                    DatabaseHelper.SaveDatabaseType(Player.Data);
+                return new QuestSettlementResult(new JsonArray(), replaySync);
+            }
 
             var levelPass = Player.Attributes.GetOrCreate(LevelPassGroupId, levelId);
             var sync = new NtfSyncPlayer();
@@ -459,6 +474,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager(player)
 
             Player.Attributes.SyncTo(sync, levelState);
             Player.Attributes.SyncTo(sync, levelPass);
+            EnsureNewPrologueGuideCompleted(levelId, sync);
 
             Logger.Info($"Plot settlement saved. uid={Player.Uid} levelId={levelId} " +
                         $"stateVal={levelState.Val} passVal={levelPass.Val}");
@@ -474,6 +490,20 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager(player)
         {
             settlementLock.Release();
         }
+    }
+
+    private bool EnsureNewPrologueGuideCompleted(uint levelId, NtfSyncPlayer sync)
+    {
+        if (levelId != NewPrologueFinalLevelId)
+            return false;
+
+        var guideStep = Player.Attributes.GetOrCreate(GuideGroupId, GuidePrologueStepSid);
+        if (guideStep.Val >= 3)
+            return false;
+
+        guideStep.Val = GuidePrologueCompletedValue;
+        Player.Attributes.SyncTo(sync, guideStep);
+        return true;
     }
 
     private static ILevelRewardConfig? ResolveLevelConfig(QuestLevelType levelType, uint levelId) =>

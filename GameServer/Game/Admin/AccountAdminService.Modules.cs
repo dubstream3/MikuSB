@@ -93,7 +93,8 @@ public static partial class AccountAdminService
         var chapterOnly = change.Scope == "chapter";
         if (change.Mode == "full")
         {
-            player.QuestManager.SeedAllLevelStates(chapterOnly);
+            var prologueCompleted = player.Attributes.GetValue(4, 0) >= 3;
+            player.QuestManager.SeedAllLevelStates(chapterOnly, includeNewPrologue: prologueCompleted);
             return;
         }
 
@@ -112,12 +113,15 @@ public static partial class AccountAdminService
         if (change.Scope == "prologue")
         {
             player.Attributes.Set(4, 0, change.Mode == "full" ? 5u : 0u);
+            if (change.Mode == "zero")
+                ClearNewPrologueLevels(player);
             return;
         }
         if (change.Mode == "zero")
         {
             player.Attributes.RemoveWhere(attr => attr.Gid == 4 || (attr.Gid, attr.Sid) is
                 (187, 1) or (40, 1500) or (0, 201) or (11, 1) or (57, 0) or (110, 1));
+            ClearNewPrologueLevels(player);
             // The classifier's eligibility date comes from the player creation attribute.
             player.Attributes.Set(178, 1, (uint)Extensions.GetUnixSec());
         }
@@ -126,6 +130,12 @@ public static partial class AccountAdminService
             foreach (var (gid, sid, value) in PlayerInstance.BuildGuideBootstrapAttrs())
                 player.Attributes.Set(gid, sid, gid == 4 && sid == 0 ? 5u : value);
         }
+    }
+
+    private static void ClearNewPrologueLevels(PlayerInstance player)
+    {
+        player.Attributes.RemoveWhere(attr =>
+            (attr.Gid == 21 || attr.Gid == 22) && QuestManager.NewPrologueLevelIds.Contains(attr.Sid));
     }
 
     private static async Task ChangeCharacters(PlayerInstance player, ModuleChange change)

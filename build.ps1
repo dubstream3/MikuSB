@@ -183,6 +183,16 @@ if ($bundledPatch -eq 0) {
     Write-Host '=== WARNING: no patch DLL bundled; PatchDownloadService must succeed at runtime.' -ForegroundColor Yellow
 }
 
+$aria2Source = Join-Path $root 'tools\aria2c.exe'
+if (Test-Path $aria2Source) {
+    $aria2OutDir = Join-Path $publishDir 'tools'
+    New-Item -ItemType Directory -Force -Path $aria2OutDir | Out-Null
+    Copy-Item $aria2Source (Join-Path $aria2OutDir 'aria2c.exe') -Force
+    Write-Host '=== bundled tools/aria2c.exe' -ForegroundColor Green
+} else {
+    Write-Warning 'tools/aria2c.exe not found; MikuSB will auto-deploy aria2c on first download.'
+}
+
 $files = Get-ChildItem $publishDir -Recurse -File
 $bytes = ($files | Measure-Object -Property Length -Sum).Sum
 Write-Host ("=== publish OK: {0} files, {1:N1} MB" -f $files.Count, ($bytes / 1MB)) -ForegroundColor Green

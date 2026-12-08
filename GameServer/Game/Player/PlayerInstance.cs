@@ -481,6 +481,11 @@ public class PlayerInstance(PlayerGameData data)
         for (uint sid = 15001; sid <= 15010; sid++)
             yield return (101, sid, furnitureUnlockedValue);
 
+        // Pub (暖调闲聚, Area 70) furniture
+        // HouseStorage.HousePubStart (16000) + HousePub.Attr_FurBegin (101) + 0..9
+        for (uint sid = 16101; sid <= 16110; sid++)
+            yield return (101, sid, furnitureUnlockedValue);
+
         // Beach furniture
         // 17101..17110
         for (uint sid = 17101; sid <= 17110; sid++)

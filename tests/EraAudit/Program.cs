@@ -168,6 +168,10 @@ if (resAt >= 0 && resAt + 1 < args.Length)
         GameData.ActivityData.TryGetValue(283u, out var act283) &&
         ActivityFreeItemsService.IsFreeItems(act283) &&
         !ActivityFreeItemsService.IsSpecialInvite(act283));
+    Check("act 20 exists and is diy_ssr",
+        GameData.ActivityData.TryGetValue(20u, out var act20) &&
+        ActivityFreeItemsService.IsDiySsr(act20) &&
+        !ActivityFreeItemsService.IsFreeItems(act20));
 
     DlcRuntimeOverrides.SetRuntimeDlcId(35);
     Check("DLC 35 floor is 2026-01-29 04:00", DlcRuntimeOverrides.GetPinnedActivity()?.EnterStartTime == "[202601290400]");

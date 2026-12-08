@@ -202,7 +202,7 @@ public static class UpdateService
             try
             {
                 var checksumPath = Path.Combine(tempRoot, assetName + ".sha256");
-                await DownloadAsync(client, packageUrl + ".sha256", checksumPath, ChecksumDownloadTimeoutSeconds);
+                await DownloadAsync(client, packageUrl + ".sha256", checksumPath, ChecksumDownloadTimeoutSeconds, useAria2: false);
                 VerifySha256(packagePath, checksumPath);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or GitHubDownloadException)
@@ -502,7 +502,7 @@ public static class UpdateService
     ///     One download entry point for everything GitHub: mirrors, header budget, stall watchdog and
     ///     progress reporting all live in <see cref="GitHubApi" />, this only supplies the wording.
     /// </summary>
-    private static Task DownloadAsync(HttpClient client, string url, string destinationPath, int timeoutSeconds)
+    private static Task DownloadAsync(HttpClient client, string url, string destinationPath, int timeoutSeconds, bool useAria2 = true)
     {
         var fileName = Path.GetFileName(destinationPath);
         var totalSources = GitHubApi.Mirrors.Count + 1;
@@ -515,6 +515,7 @@ public static class UpdateService
         {
             TimeoutSeconds = timeoutSeconds,
             DirectAttempts = 1,
+            UseAria2 = useAria2,
             OnAttempt = (host, isMirror, index, total) =>
             {
                 totalSources = Math.Max(totalSources, total);

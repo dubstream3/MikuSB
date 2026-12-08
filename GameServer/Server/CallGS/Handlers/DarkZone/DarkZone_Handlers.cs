@@ -152,12 +152,19 @@ internal static class DarkZone_Handlers
         return DlcRuntimeOverrides.EffectiveDlcId == 3u ? 35u : 11u;
     }
 
-    public static uint ResolveActId(PlayerInstance player)
+    public static uint ResolveActId(PlayerInstance player, uint levelId = 0)
     {
+        if (levelId == 35u)
+            return 2u;
+        if (levelId is 11u or 12u)
+            return 1u;
+        if (DlcRuntimeOverrides.EffectiveDlcId == 3u)
+            return 2u;
+        if (DlcRuntimeOverrides.EffectiveDlcId == 2u)
+            return 1u;
+
         var actId = player.Attributes.GetValue(Gid, ActIdSid);
-        if (actId > 0)
-            return actId;
-        return DlcRuntimeOverrides.EffectiveDlcId == 3u ? 2u : 1u;
+        return actId > 0 ? actId : 1u;
     }
 
     // Shared by direct DarkZone_SaveFightData CallGS AND Reconnect.Send_SettleInfo -> Chapter_DealLevelSettlement.
@@ -212,10 +219,13 @@ internal static class DarkZone_Handlers
                     await player.RewardManager.GrantConfiguredRewardsAsync(drops, sync);
                     DatabaseHelper.SaveDatabaseType(player.InventoryManager.InventoryData);
                 }
+
+                await SyncExploreMissionProgressAsync(player, levelId, newPoints, newTasks, sync);
             }
 
             var attr = player.Attributes.SetString(Gid, fightDataSid, newDataNode.ToJsonString());
             player.Attributes.SyncTo(sync, attr);
+            DatabaseHelper.SaveDatabaseType(player.Data);
         }
         catch (Exception ex)
         {
@@ -223,6 +233,83 @@ internal static class DarkZone_Handlers
         }
 
         return (new JsonObject(), sync);
+    }
+
+    public static async ValueTask SyncExploreMissionProgressAsync(
+        PlayerInstance player,
+        uint levelId,
+        HashSet<uint> activePoints,
+        HashSet<uint> activeTasks,
+        NtfSyncPlayer sync)
+    {
+        var actId = ResolveActId(player, levelId);
+        var cfg = DarkZoneConfigCache.Instance;
+        var grantedMissingDrops = false;
+        var updatedMission = false;
+
+        foreach (var m in cfg.Missions.Values)
+        {
+            if (m.ActId != actId)
+                continue;
+
+            var cur = player.Attributes.GetValue(ExploreMissionGid, m.Id);
+            var receivedBit = cur & 1u;
+            if (receivedBit != 0)
+                continue;
+
+            var curProg = cur >> 1;
+            if (curProg >= m.CheckValue)
+                continue;
+
+            uint newProg = curProg;
+            if (m.Type == 9 && m.Params.Count >= 4)
+            {
+                var templateId = GameResourceTemplateId.FromGdpl(m.Params[0], m.Params[1], m.Params[2], m.Params[3]);
+                var ownedCount = (uint)player.InventoryManager.InventoryData.Items.Values
+                    .Where(x => x.TemplateId == templateId)
+                    .Sum(x => (long)x.ItemCount);
+
+                // Legacy accounts that already interacted with a slate (Owactor) before points_extra.json
+                // was loaded have the point bit set in fightData but never received the slate item.
+                if (ownedCount < m.CheckValue && m.Owactor > 0 && activePoints.Contains(m.Owactor))
+                {
+                    var extraDrops = cfg.GetPointDrops(levelId, m.Owactor).ToList();
+                    if (extraDrops.Count > 0)
+                    {
+                        await player.RewardManager.GrantConfiguredRewardsAsync(extraDrops, sync);
+                        grantedMissingDrops = true;
+                        ownedCount = (uint)player.InventoryManager.InventoryData.Items.Values
+                            .Where(x => x.TemplateId == templateId)
+                            .Sum(x => (long)x.ItemCount);
+                    }
+                    else
+                    {
+                        ownedCount = m.CheckValue;
+                    }
+                }
+
+                if (ownedCount > newProg)
+                    newProg = Math.Min(ownedCount, m.CheckValue);
+            }
+            else if (m.Type == 5 && m.Params.Count > 0)
+            {
+                if (m.Params.Any(p => activePoints.Contains(p) || activeTasks.Contains(p)))
+                    newProg = m.CheckValue;
+            }
+
+            if (newProg > curProg)
+            {
+                var packed = receivedBit | (newProg << 1);
+                var attr = player.Attributes.Set(ExploreMissionGid, m.Id, packed);
+                player.Attributes.SyncTo(sync, attr);
+                updatedMission = true;
+            }
+        }
+
+        if (grantedMissingDrops)
+            DatabaseHelper.SaveDatabaseType(player.InventoryManager.InventoryData);
+        if (updatedMission)
+            DatabaseHelper.SaveDatabaseType(player.Data);
     }
 
     public static HashSet<uint> DecodeBitmaskIds(JsonNode? bitNode)
@@ -369,7 +456,7 @@ internal sealed class DarkZoneConfigCache
     public sealed record GainRow(uint LevelId, uint Id, uint Point, List<uint[]> Rewards);
     public sealed record LevelListRow(uint ActId, uint Level, uint NeedExp, List<uint[]> AwardList);
     public sealed record HandbookRow(uint ActId, uint Index, List<uint[]> NeedItems, List<uint[]> AwardItems);
-    public sealed record MissionRow(uint ActId, uint Id, uint Group, uint GroupType, uint Type, uint CheckValue, List<uint> Params, List<uint[]> Rewards);
+    public sealed record MissionRow(uint ActId, uint Id, uint Group, uint GroupType, uint Type, uint CheckValue, List<uint> Params, List<uint[]> Rewards, uint Owactor);
     public sealed record MissionPoolRow(uint ActId, uint Count, List<uint> MissionIds);
 
     public Dictionary<uint, LevelCommonRow> LevelCommon { get; } = new();
@@ -399,6 +486,7 @@ internal sealed class DarkZoneConfigCache
             if (string.IsNullOrWhiteSpace(lv.LevelName))
                 continue;
             LoadPoints(lv.LevelId, Path.Combine(baseDir, lv.LevelName, "points.json"));
+            LoadPointsExtra(lv.LevelId, Path.Combine(baseDir, lv.LevelName, "points_extra.json"));
             LoadTasks(lv.LevelId, Path.Combine(baseDir, lv.LevelName, "tasks.json"));
         }
     }
@@ -599,7 +687,8 @@ internal sealed class DarkZoneConfigCache
                 DarkZone_Handlers.TryReadUInt(obj["Type"]),
                 Math.Max(1u, DarkZone_Handlers.TryReadUInt(obj["CheckValue"])),
                 paramList,
-                ReadRewardRows(obj["Rewards"]));
+                ReadRewardRows(obj["Rewards"]),
+                DarkZone_Handlers.TryReadUInt(obj["Owactor"]));
         }
     }
 
@@ -667,8 +756,36 @@ internal sealed class DarkZoneConfigCache
 
             var drops = ReadRewardRows(obj["Drop"]);
             if (drops.Count > 0)
-                _pointExtraDrops[(levelId, pointId)] = drops;
+                AppendPointExtraDrops(levelId, pointId, drops);
         }
+    }
+
+    private void LoadPointsExtra(uint levelId, string path)
+    {
+        var arr = TryLoadArray(path);
+        if (arr == null) return;
+
+        foreach (var node in arr)
+        {
+            if (node is not JsonObject obj) continue;
+            var pointId = DarkZone_Handlers.TryReadUInt(obj["Id"]);
+            if (pointId == 0) continue;
+
+            var drops = ReadRewardRows(obj["Drop"]);
+            if (drops.Count > 0)
+                AppendPointExtraDrops(levelId, pointId, drops);
+        }
+    }
+
+    private void AppendPointExtraDrops(uint levelId, uint pointId, List<uint[]> drops)
+    {
+        if (!_pointExtraDrops.TryGetValue((levelId, pointId), out var existing))
+        {
+            _pointExtraDrops[(levelId, pointId)] = new List<uint[]>(drops);
+            return;
+        }
+
+        existing.AddRange(drops);
     }
 
     private void LoadTasks(uint levelId, string path)
@@ -695,7 +812,7 @@ internal sealed class DarkZoneConfigCache
 [CallGSApi("DarkZone_EnterLevel")]
 public class DarkZone_EnterLevel : CallGSHandler
 {
-    protected override Task<CallGSResult> HandleAsync(CallGSContext context, string param)
+    protected override async Task<CallGSResult> HandleAsync(CallGSContext context, string param)
     {
         var player = context.Connection.Player;
         var levelId = DarkZone_Handlers.ReadLevelId(param, player);
@@ -704,6 +821,13 @@ public class DarkZone_EnterLevel : CallGSHandler
 
         if (player != null)
         {
+            var actId = DarkZone_Handlers.ResolveActId(player, levelId);
+            if (player.Attributes.GetValue(DarkZone_Handlers.Gid, DarkZone_Handlers.ActIdSid) != actId)
+            {
+                var actAttr = player.Attributes.Set(DarkZone_Handlers.Gid, DarkZone_Handlers.ActIdSid, actId);
+                player.Attributes.SyncTo(sync, actAttr);
+            }
+
             var packed = (DarkZone_Handlers.PeriodId << 16) | (levelId & 0xFFFFu);
             var curLvAttr = player.Attributes.Set(DarkZone_Handlers.Gid, DarkZone_Handlers.CurLevelSid, packed);
             player.Attributes.SyncTo(sync, curLvAttr);
@@ -712,14 +836,22 @@ public class DarkZone_EnterLevel : CallGSHandler
             var roundAttr = player.Attributes.Set(DarkZone_Handlers.Gid, DarkZone_Handlers.RoundSid, nextRound);
             player.Attributes.SyncTo(sync, roundAttr);
 
-            DarkZone_Handlers.EnsureFightDataSeed(player, levelId, DarkZone_Handlers.FightDataSidFor(levelId), sync);
+            var fightDataSid = DarkZone_Handlers.FightDataSidFor(levelId);
+            DarkZone_Handlers.EnsureFightDataSeed(player, levelId, fightDataSid, sync);
+            var fightData = DarkZone_Handlers.LoadOrInitFightDataArray(player, levelId, fightDataSid);
+            if (fightData.Count >= 4)
+            {
+                var activePoints = DarkZone_Handlers.DecodeBitmaskIds(fightData[2]);
+                var activeTasks = DarkZone_Handlers.DecodeIntSet(fightData[3] as JsonArray);
+                await DarkZone_Handlers.SyncExploreMissionProgressAsync(player, levelId, activePoints, activeTasks, sync);
+            }
         }
 
         Logger.GetByClassName().Info(
             $"Entering DarkZone level {levelId} with seed {seed} for uid={player?.Uid}.");
 
         var response = new JsonObject { ["nSeed"] = seed };
-        return Task.FromResult(CallGSResult.Ok(response.ToJsonString(), sync));
+        return CallGSResult.Ok(response.ToJsonString(), sync);
     }
 }
 

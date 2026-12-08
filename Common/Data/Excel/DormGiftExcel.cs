@@ -14,6 +14,11 @@ public class DormGiftExcel : ExcelResource
     public uint Level { get; set; }
     public string I18n { get; set; } = "";
 
+    [Newtonsoft.Json.JsonProperty("Param1")]
+    public Newtonsoft.Json.Linq.JToken? Param1Raw { get; set; }
+    [Newtonsoft.Json.JsonIgnore]
+    public uint Param1 => uint.TryParse(Param1Raw?.ToString(), out var param1) ? param1 : 0;
+
     public override uint GetId()
     {
         return (Genre << 24) | (Detail << 16) | (Particular << 8) | Level;

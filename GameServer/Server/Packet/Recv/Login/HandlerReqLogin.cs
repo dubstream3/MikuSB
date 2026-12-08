@@ -194,10 +194,31 @@ public class HandlerReqLogin : Handler
                                 (pd.CurrencySeeded || pd.Attrs.Count > 0);
         if (migratedBootstrap) player.Data.InitialBootstrapSeeded = true;
 
+        var repairedPubFurniture = false;
+        if (player.Data.InitialBootstrapSeeded &&
+            player.Attributes.GetValue(101, 15001) > 0)
+        {
+            const uint furnitureUnlockedValue = 153391689;
+            for (uint sid = 16101; sid <= 16110; sid++)
+            {
+                var cur = player.Attributes.GetValue(101, sid);
+                var merged = cur | furnitureUnlockedValue;
+                if (merged != cur)
+                {
+                    player.Attributes.Set(101, sid, merged);
+                    repairedPubFurniture = true;
+                }
+            }
+        }
+
         var seedInitialBootstrap = !player.Data.InitialBootstrapSeeded;
         if (seedInitialBootstrap)
         {
-            var seededLevels = player.QuestManager.SeedAllLevelStates();
+            // Keep Chapter 25 (新途征程) uncleared for brand-new accounts whose prologue guide (4,0) is
+            // preserved at 0; otherwise GuideLogic.EnterNewGuideMap -> Chapter.GetTestingProceedLevel(25)
+            // skips straight to the final plot 50174 and loops on every login because IsGuideChapterAllPass
+            // bypasses Chapter.NewPrologueSettlement -> GuideLogic.RecordStep(4).
+            var seededLevels = player.QuestManager.SeedAllLevelStates(includeNewPrologue: !player.IsNewPlayer);
             player.ApplyInitialSandboxAttrs();
             Logger.Info($"Seeded {seededLevels} cleared level state(s) for uid={account.Uid}.");
         }
@@ -224,7 +245,7 @@ public class HandlerReqLogin : Handler
             $"Debug-{DateTime.Now:yyyy-MM-dd HH-mm-ss}.log");
         await player.OnEnterGame();
         player.BuildPlayerAttr();
-        if (seedInitialBootstrap || migratedBootstrap || seededCurrencies > 0 || recoveredVigor > 0)
+        if (seedInitialBootstrap || migratedBootstrap || repairedPubFurniture || seededCurrencies > 0 || recoveredVigor > 0)
         {
             player.Data.InitialBootstrapSeeded = true;
             DatabaseHelper.CommitAccountState(player.Data, player.CharacterManager.CharacterData,

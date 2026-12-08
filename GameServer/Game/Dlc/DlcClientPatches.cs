@@ -648,6 +648,32 @@ public static class DlcClientPatches
         if not Activity or not Activity.IsOpen then return end
         if Activity.bMikuFreeItemGuarded then return end
         Activity.bMikuFreeItemGuarded = true
+        Activity.tbMikuSpInviteFailed = Activity.tbMikuSpInviteFailed or {}
+        if EventSystem and EventSystem.On and Event and Event.ActivityReward and not Activity.bMikuSpRewardHooked then
+        Activity.bMikuSpRewardHooked = true
+        EventSystem.On(Event.ActivityReward, function(tbParam)
+        if tbParam and tbParam.nId and (not tbParam.tbRewards or #tbParam.tbRewards == 0) then
+        local cfg = Activity.tbConfig and Activity.tbConfig[tbParam.nId]
+        if cfg and cfg.sClass == [[free_items]] and cfg.nModeId == 1028 then
+        if not Activity.GetDiyData or Activity.GetDiyData(tbParam.nId, 1) == 0 then
+        Activity.tbMikuSpInviteFailed[tbParam.nId] = true
+        end
+        end
+        end
+        end)
+        end
+        if Activity.CheckSpInvite and not Activity.bMikuCheckSpHooked then
+        Activity.bMikuCheckSpHooked = true
+        local rawCheckSp = Activity.MikuRawCheckSpInvite or Activity.CheckSpInvite
+        Activity.MikuRawCheckSpInvite = rawCheckSp
+        Activity.CheckSpInvite = function(nId)
+        Activity.bMikuInCheckSp = true
+        local ok, res = pcall(rawCheckSp, nId)
+        Activity.bMikuInCheckSp = false
+        if not ok then error(res, 0) end
+        return res
+        end
+        end
         local rawIsOpen = Activity.MikuRawIsOpen or Activity.IsOpen
         Activity.MikuRawIsOpen = rawIsOpen
         local function saveRaw()
@@ -669,6 +695,9 @@ public static class DlcClientPatches
         end
         end
         Activity.IsOpen = function(nId)
+        if Activity.bMikuInCheckSp and Activity.tbMikuSpInviteFailed and Activity.tbMikuSpInviteFailed[nId] then
+        return false, { [[ui.TxtNotOpen]] }
+        end
         local f = MikuGlobalEraFloor or 0
         local st = MikuGlobalEraStop or 0
         local cfg = Activity.tbConfig and Activity.tbConfig[nId]
@@ -686,6 +715,7 @@ public static class DlcClientPatches
         return rawIsOpen(nId)
         end
         end
+        if Activity then Activity.tbMikuSpInviteFailed = {} end
         local old = MikuRawIsInTime or IsInTime
         MikuRawIsInTime = old
         IsInTime = function(nStart, nEnd, nNow)

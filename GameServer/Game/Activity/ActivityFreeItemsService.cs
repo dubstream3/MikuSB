@@ -50,6 +50,7 @@ public static class ActivityFreeItemsService
     public const uint ReceivePos = 1;
 
     public const string FreeItemsClass = "free_items";
+    public const string DiySsrClass = "diy_ssr";
     public const uint SpecialInviteModeId = 1028;
 
     private static readonly Logger Log = new("ActivityFreeItems");
@@ -59,6 +60,9 @@ public static class ActivityFreeItemsService
 
     public static bool IsFreeItems(ActivityExcel row) =>
         string.Equals(row.Class, FreeItemsClass, StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsDiySsr(ActivityExcel row) =>
+        string.Equals(row.Class, DiySsrClass, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Version-scoped 特别邀请 popup rows (ModeId 1028, driven by Activity.CheckSpInvite / umg_Invited01).
@@ -243,5 +247,76 @@ public static class ActivityFreeItemsService
         DatabaseHelper.SaveDatabaseType(player.InventoryManager.InventoryData);
         DatabaseHelper.SaveDatabaseType(player.CharacterManager.CharacterData);
         return rewarded;
+    }
+
+    /// <summary>
+    /// 新手自选五星 SSR (Class=diy_ssr, act 20, ModeId 1015, uw_activity_template12).
+    /// Request carries { nId, nIndex, tbItem = [G, D, P, L] }; candidates live in CustomData[1].
+    /// </summary>
+    public static async ValueTask<JsonArray> ClaimDiySsrAsync(
+        PlayerInstance player,
+        ActivityExcel row,
+        uint requestedIndex,
+        JsonArray? requestedItem,
+        NtfSyncPlayer sync)
+    {
+        var sid = ReceiveSid(row.Id);
+        if (player.Attributes.GetValue(GroupId, sid) != 0)
+        {
+            Log.Info($"diy_ssr activity {row.Id} already received by uid={player.Uid}; answering without a reward.");
+            return [];
+        }
+
+        var candidates = row.CustomData is JArray data && data.Count >= 2 && data[1] is JArray choiceArray
+            ? DlcRuntimeOverrides.ReadRewardRows(choiceArray)
+            : [];
+
+        uint[]? selected = null;
+        if (requestedItem is { Count: >= 4 })
+        {
+            var g = ReadJsonUint(requestedItem[0]);
+            var d = ReadJsonUint(requestedItem[1]);
+            var p = ReadJsonUint(requestedItem[2]);
+            var l = ReadJsonUint(requestedItem[3]);
+            selected = candidates.FirstOrDefault(c => c[0] == g && c[1] == d && c[2] == p && c[3] == l);
+        }
+
+        if (selected is null && requestedIndex >= 1 && requestedIndex <= candidates.Count)
+            selected = candidates[(int)requestedIndex - 1];
+
+        if (selected is null || !Reward.RewardManager.IsGrantableRow(selected))
+        {
+            Log.Warn(
+                $"diy_ssr activity {row.Id} invalid choice (nIndex={requestedIndex}) for uid={player.Uid}; " +
+                "leaving the receive flag at 0.");
+            return [];
+        }
+
+        var rewarded = await player.RewardManager.GrantConfiguredRewardsAsync([selected], sync);
+        if (rewarded.Count == 0)
+        {
+            Log.Warn(
+                $"diy_ssr activity {row.Id} granted 0 row(s) for uid={player.Uid}; leaving the receive flag at 0.");
+            return [];
+        }
+
+        ActivitySignService.SetAttr(player, sid, 1, sync);
+        Log.Info($"diy_ssr activity {row.Id} claimed [{string.Join(',', selected)}] by uid={player.Uid}.");
+
+        DatabaseHelper.SaveDatabaseType(player.Data);
+        DatabaseHelper.SaveDatabaseType(player.InventoryManager.InventoryData);
+        DatabaseHelper.SaveDatabaseType(player.CharacterManager.CharacterData);
+        return rewarded;
+    }
+
+    private static uint ReadJsonUint(JsonNode? node)
+    {
+        if (node is not JsonValue value)
+            return 0;
+
+        if (value.TryGetValue<uint>(out var u))
+            return u;
+
+        return uint.TryParse(value.ToString(), out var parsed) ? parsed : 0;
     }
 }

@@ -215,6 +215,10 @@ public class GiveGiftToArea : IHouseFuncHandler
 
     private static int ResolveGiftId(uint g, uint d, uint p, uint l)
     {
+        var templateId = (g << 24) | (d << 16) | (p << 8) | l;
+        if (GameData.DormGiftData.TryGetValue(templateId, out var dormGift) && dormGift.Param1 > 0)
+            return (int)dormGift.Param1;
+
         foreach (var item in GameData.OtherItemData.Values)
         {
             if (item.Genre == g && item.Detail == d && item.Particular == p && item.Level == l)

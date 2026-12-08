@@ -140,6 +140,18 @@ public sealed class GitHubDownloadOptions
     public int DirectAttempts { get; init; } = 1;
 
     /// <summary>
+    ///     Whether to use <c>aria2c</c> for segmented multi-thread downloads when available. Defaults to
+    ///     true; tiny checksum/metadata downloads can set this to false to avoid spawning a subprocess.
+    /// </summary>
+    public bool UseAria2 { get; init; } = true;
+
+    /// <summary>
+    ///     Number of concurrent connections/splits per server passed to <c>aria2c</c> (<c>-x</c>/<c>-s</c>).
+    ///     Defaults to 3; overridable with <c>MIKUSB_ARIA2_THREADS</c>.
+    /// </summary>
+    public int Aria2Threads { get; init; } = Aria2Downloader.DefaultThreads;
+
+    /// <summary>
     ///     When every source misses <see cref="WindowBytes" /> inside one window, keep the source that
     ///     got furthest instead of failing. A 40 KB/s mirror still delivers the file, only later, and
     ///     the caller can tell the user why. Turn it off for callers that would rather give up than crawl.
@@ -569,6 +581,43 @@ public static class GitHubApi
         SourceProbe probe,
         CancellationToken cancellationToken)
     {
+        if (options.UseAria2 && Aria2Downloader.IsEnabled)
+        {
+            var aria2Path = await Aria2Downloader.EnsureExecutableAsync(cancellationToken);
+            if (!string.IsNullOrEmpty(aria2Path))
+            {
+                var progress = new ProgressState(probe.Host);
+                var handled = await Aria2Downloader.TryDownloadAsync(
+                    aria2Path,
+                    downloadUrl,
+                    destinationPath,
+                    options,
+                    progress,
+                    probe,
+                    ResolveUserAgent(client),
+                    cancellationToken);
+                if (handled)
+                    return;
+            }
+        }
+
+        await DownloadOnceWithHttpClientAsync(client, downloadUrl, destinationPath, options, probe, cancellationToken);
+    }
+
+    private static string ResolveUserAgent(HttpClient client)
+    {
+        var ua = client.DefaultRequestHeaders.UserAgent.ToString();
+        return string.IsNullOrWhiteSpace(ua) ? $"MikuSB-Downloader/{BuildVersion.Current}" : ua;
+    }
+
+    private static async Task DownloadOnceWithHttpClientAsync(
+        HttpClient client,
+        string downloadUrl,
+        string destinationPath,
+        GitHubDownloadOptions options,
+        SourceProbe probe,
+        CancellationToken cancellationToken)
+    {
         var host = probe.Host;
         var timeoutSeconds = Math.Max(1, options.TimeoutSeconds);
         var stopwatch = Stopwatch.StartNew();
@@ -684,6 +733,8 @@ public static class GitHubApi
             WindowBytes = Math.Max(8 * 1024, probe.Bytes / 2),
             DirectAttempts = 0,
             SlowSourceFallback = false,
+            UseAria2 = options.UseAria2,
+            Aria2Threads = options.Aria2Threads,
             OnAttempt = options.OnAttempt,
             OnProgress = options.OnProgress,
             OnAttemptFailed = options.OnAttemptFailed,
@@ -692,7 +743,7 @@ public static class GitHubApi
         };
     }
 
-    private static async Task WatchAsync(
+    internal static async Task WatchAsync(
         ProgressState progress,
         GitHubDownloadOptions options,
         CancellationTokenSource attemptCts,
@@ -735,13 +786,20 @@ public static class GitHubApi
             ? (bytes / 1024d / 1024d).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " MB"
             : (bytes / 1024d).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " KB";
 
-    private sealed class ProgressState(string host)
+    internal sealed class ProgressState(string host)
     {
         private readonly Stopwatch _stopwatch = new();
         private long _bytes;
+        private long _totalBytes;
 
         public string Host { get; } = host;
-        public long TotalBytes { get; set; }
+
+        public long TotalBytes
+        {
+            get => Interlocked.Read(ref _totalBytes);
+            set => Interlocked.Exchange(ref _totalBytes, value);
+        }
+
         public long Bytes => Interlocked.Read(ref _bytes);
         public string? Stall { get; set; }
         public GitHubDownloadFailure StallKind { get; set; } = GitHubDownloadFailure.Stalled;
@@ -749,6 +807,21 @@ public static class GitHubApi
         public void Restart() => _stopwatch.Restart();
 
         public void Add(int count) => Interlocked.Add(ref _bytes, count);
+
+        public void Set(long bytes, long totalBytes)
+        {
+            if (totalBytes > 0)
+                Interlocked.Exchange(ref _totalBytes, totalBytes);
+
+            while (true)
+            {
+                var current = Interlocked.Read(ref _bytes);
+                if (bytes <= current)
+                    break;
+                if (Interlocked.CompareExchange(ref _bytes, bytes, current) == current)
+                    break;
+            }
+        }
     }
 
     /// <summary>

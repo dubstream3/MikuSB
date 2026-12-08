@@ -31,17 +31,23 @@ public class JigsawPuzzle_GetGirl : CallGSHandler<JigsawGetGirlParam>
             return CallGSResult.Error("achievement.RewardGeted");
 
         var sync = new NtfSyncPlayer();
-        JigsawPuzzleService.SetGirl(player, request.ScheduleId, sync);
-
         var role = schedule.Role;
         var rows = new List<IReadOnlyList<uint>>
         {
             new List<uint> { role[0], role[1], role[2], role[3], role[4] }
         };
-        await player.RewardManager.GrantConfiguredRewardsAsync(rows, sync);
+        var granted = await player.RewardManager.GrantConfiguredRewardsAsync(rows, sync);
+        if (granted.Count == 0)
+        {
+            Log.Warn($"GetGirl: failed to grant schedule={request.ScheduleId} role=[{string.Join(',', role)}] for uid={player.Uid}.");
+            return CallGSResult.Error("ui.TxtNotOpen");
+        }
+
+        JigsawPuzzleService.SetGirl(player, request.ScheduleId, sync);
 
         DatabaseHelper.SaveDatabaseType(player.Data);
         DatabaseHelper.SaveDatabaseType(player.InventoryManager.InventoryData);
+        DatabaseHelper.SaveDatabaseType(player.CharacterManager.CharacterData);
 
         Log.Info($"GetGirl: schedule={request.ScheduleId} role=[{string.Join(',', role)}] for uid={player.Uid}.");
 

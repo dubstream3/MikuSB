@@ -269,10 +269,11 @@ public sealed class RewardManager(PlayerInstance player) : BasePlayerManager(pla
             {
                 // AddCharacter also answers null for "already owned", so a null cannot distinguish a
                 // missing template from a duplicate. Check the template first: a missing one is a hard
-                // failure (the row must not report success), a duplicate is a no-op success.
-                var hasCardTemplate = GameData.CardData.Values.Any(x =>
+                // failure (the row must not report success); a duplicate converts into the card's piece
+                // row (matching Item.Character2Piece[gdpl][1] on the client).
+                var cardExcel = GameData.CardData.Values.FirstOrDefault(x =>
                     x.Genre == (int)itemType && x.Detail == reward.Detail && x.Particular == reward.Particular);
-                if (!hasCardTemplate)
+                if (cardExcel == null)
                 {
                     Logger.Warn(
                         $"No card template for genre={itemType} detail={reward.Detail} particular={reward.Particular}; " +
@@ -284,7 +285,20 @@ public sealed class RewardManager(PlayerInstance player) : BasePlayerManager(pla
                 {
                     var character = await Player.CharacterManager.AddCharacter(itemType, reward.Detail, reward.Particular, reward.Level, sendPacket: false);
                     if (character != null)
+                    {
                         sync.Items.Add(character.ToProto());
+                        continue;
+                    }
+
+                    var piece = cardExcel.SameConvert.Concat(cardExcel.Pieces).FirstOrDefault(p =>
+                        p.Count >= 5 && p[0] > 0 && p[1] > 0 && p[2] > 0 && p[3] > 0 && p[4] > 0);
+                    if (piece != null)
+                    {
+                        await GrantRewardAsync(
+                            new RewardEntry((uint)piece[0], (uint)piece[1], (uint)piece[2], (uint)piece[3], (uint)piece[4]),
+                            sync,
+                            grantPlayerLevelRewards: false);
+                    }
                 }
                 return true;
             }

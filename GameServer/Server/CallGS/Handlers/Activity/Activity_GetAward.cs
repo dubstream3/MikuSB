@@ -46,12 +46,12 @@ public class Activity_GetAward : CallGSHandler
 
         var isFreeItems = GameData.ActivityData.TryGetValue(activityId, out var activityRow) &&
                           ActivityFreeItemsService.IsFreeItems(activityRow);
+        var isDiySsr = activityRow is not null && ActivityFreeItemsService.IsDiySsr(activityRow);
 
         // One eligibility gate for every reward shape below (free items, daily sign, short sign, quest
-        // board). Before this, only the free_items branch checked the era, so a crafted request could
-        // collect a later era's sign/quest rewards while an earlier era was pinned. View/ACK paths must
-        // never pay out for a row that does not belong to the served era.
-        if (activityId != 0 && activityRow is not null &&
+        // board). Permanent beginner diy_ssr (act 20, StartTime/EndTime empty) is not era-bound and
+        // stays claimable across all served eras; every dated/era activity enforces the served era gate.
+        if (activityId != 0 && activityRow is not null && !isDiySsr &&
             !DlcRuntimeOverrides.IsInsideServedEra(activityRow.StartTime, activityRow.EndTime))
         {
             var refused = awardType switch
@@ -66,6 +66,21 @@ public class Activity_GetAward : CallGSHandler
                 $"(floor={DlcRuntimeOverrides.ActivationFloor()}, stop={DlcRuntimeOverrides.ActivationEraEnd()}).");
             response["tbRewards"] = new JsonArray();
             return CallGSResult.Ok(response.ToJsonString(), new NtfSyncPlayer(), refused);
+        }
+
+        // 新手自选 SSR (Class=diy_ssr): sends { nId, nIndex, tbItem } and expects ActivityQuest_GetReward
+        // (Activity.lua:1473 -> umg_activity:OnReceiveUpdate -> uw_activity_template12:OnReceiveUpdate).
+        if (awardType == 0 && request["nQuestId"] is null && isDiySsr && activityRow is not null)
+        {
+            var claimSync = new NtfSyncPlayer();
+            var granted = await ActivityFreeItemsService.ClaimDiySsrAsync(
+                player,
+                activityRow,
+                ReadUint(request["nIndex"]),
+                request["tbItem"] as JsonArray,
+                claimSync);
+            response["tbRewards"] = granted;
+            return CallGSResult.Ok(response.ToJsonString(), claimSync, "ActivityQuest_GetReward");
         }
 
         // 特别邀请 / 自选 SSR (Class=free_items): those widgets send nId only and wait for

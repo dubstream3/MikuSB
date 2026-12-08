@@ -391,6 +391,8 @@ FodyWeavers.xsd
 /.temp-*
 /NuGet.config
 /Patch/*.dll
+/tools/*.exe
+/tools/aria2c
 
 # Mod manager local state, local-only catalog, and temp upload/download scratch (never commit)
 /mod/catalog.local.json
