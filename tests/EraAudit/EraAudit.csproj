@@ -12,8 +12,7 @@
 
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <Compile Include="..\..\GameServer\Game\Dlc\DlcClientPatches.cs" Link="DlcClientPatches.cs" />
-    <Compile Include="..\..\GameServer\Game\Dlc\DlcEraWindow.cs" Link="DlcEraWindow.cs" />
+    <ProjectReference Include="..\..\GameServer\GameServer.csproj" />
   </ItemGroup>
 
 </Project>

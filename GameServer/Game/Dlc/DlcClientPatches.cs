@@ -644,9 +644,52 @@ public static class DlcClientPatches
         MikuGlobalEraFloor = floor
         MikuGlobalEraStop = stop
         MikuGlobalEraId = era
+        local function bindact()
+        if not Activity or not Activity.IsOpen then return end
+        if Activity.bMikuFreeItemGuarded then return end
+        Activity.bMikuFreeItemGuarded = true
+        local rawIsOpen = Activity.MikuRawIsOpen or Activity.IsOpen
+        Activity.MikuRawIsOpen = rawIsOpen
+        local function saveRaw()
+        Activity.tbMikuRawFreeItemWin = {}
+        for id, row in pairs(Activity.tbConfig or {}) do
+        if row and row.sClass == [[free_items]] and row.nModeId == 1028 then
+        Activity.tbMikuRawFreeItemWin[id] = { row.nStartTime, row.nEndTime }
+        end
+        end
+        end
+        saveRaw()
+        if Activity.LoadActivitiesConfig and not Activity.bMikuLoadHooked then
+        Activity.bMikuLoadHooked = true
+        local rawLoad = Activity.LoadActivitiesConfig
+        Activity.LoadActivitiesConfig = function(...)
+        local r = rawLoad(...)
+        saveRaw()
+        return r
+        end
+        end
+        Activity.IsOpen = function(nId)
+        local f = MikuGlobalEraFloor or 0
+        local st = MikuGlobalEraStop or 0
+        local cfg = Activity.tbConfig and Activity.tbConfig[nId]
+        if cfg and cfg.sClass == [[free_items]] and cfg.nModeId == 1028 and f ~= 0 and st ~= 0 then
+        local w = Activity.tbMikuRawFreeItemWin and Activity.tbMikuRawFreeItemWin[nId]
+        local rs = (w and w[1]) or cfg.nStartTime
+        local re = (w and w[2]) or cfg.nEndTime
+        if not rs or rs == -1 or rs == 0 or not re or re == -1 or re == 0 then
+        return false, { [[ui.TxtNotOpen]] }
+        end
+        if math.max(rs, f) ~= rs or math.max(rs, st) == rs or math.max(re, f) ~= re or re == f then
+        return false, { [[ui.TxtNotOpen]] }
+        end
+        end
+        return rawIsOpen(nId)
+        end
+        end
         local old = MikuRawIsInTime or IsInTime
         MikuRawIsInTime = old
         IsInTime = function(nStart, nEnd, nNow)
+        if Activity and Activity.IsOpen and not Activity.bMikuFreeItemGuarded then bindact() end
         if old(nStart, nEnd, nNow) then return true end
         -- No era is being served at all: the gate has nothing to anchor to, so it must stay inert
         -- instead of relaxing every expired window. Otherwise the whole history of activities opens
@@ -674,6 +717,7 @@ public static class DlcClientPatches
         Activity.bMikuEraReset = era
         Activity.LoadActivitiesConfig()
         end
+        bindact()
         end
         gtwfix()
         """;

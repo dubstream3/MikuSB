@@ -72,7 +72,8 @@ public static class UpdateService
     // 0.0.2: adds ui/replay/*.png - the DLC era key art the admin panel serves on its replay page.
     // 0.0.3: keys shop/goods.json by ShopId:GoodsId, syncs shop_tab.json, and adds DLC 1-4 replay key art.
     // 0.0.4: adds Dlc2Orig/ and Dlc3Orig/ era overlay bundles (1.2 Dark01 & 1.3 original plots/Dlc03).
-    public const string ResourceDataVersion = "0.0.4";
+    // 0.0.5: syncs DLC 35/36 activity, gacha, defend, seasonboss, mission, online, and vircapture schedules to 3.6 retail tables.
+    public const string ResourceDataVersion = "0.0.5";
     private const string ResourceVersionFileName = ".mikusb-resource-version";
 
     private static UpdateCheck _lastCheck = new(BuildVersion.Current, null, false, null, 0, null, null);

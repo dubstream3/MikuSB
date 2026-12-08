@@ -50,6 +50,7 @@ public static class ActivityFreeItemsService
     public const uint ReceivePos = 1;
 
     public const string FreeItemsClass = "free_items";
+    public const uint SpecialInviteModeId = 1028;
 
     private static readonly Logger Log = new("ActivityFreeItems");
 
@@ -58,6 +59,13 @@ public static class ActivityFreeItemsService
 
     public static bool IsFreeItems(ActivityExcel row) =>
         string.Equals(row.Class, FreeItemsClass, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Version-scoped 特别邀请 popup rows (ModeId 1028, driven by Activity.CheckSpInvite / umg_Invited01).
+    /// Excludes row 283 (ModeId 1035, 妮塔之邀 / Nita Monopoly), which has its own permanent UI.
+    /// </summary>
+    public static bool IsSpecialInvite(ActivityExcel row) =>
+        IsFreeItems(row) && DlcRuntimeOverrides.ReadUint(row.ModeId) == SpecialInviteModeId;
 
     /// <summary>
     /// Flattens CustomData into the row shape RewardManager.GrantConfiguredRewardsAsync expects. The

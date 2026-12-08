@@ -61,6 +61,21 @@ public class Activity_Refresh : CallGSHandler
             return Task.FromResult(CallGSResult.NoResponse());
         }
 
+        // Strict era ownership for 特别邀请 (free_items ModeId=1028, e.g. 557 starting in DLC 35 and
+        // ending inside DLC 36): Activity_GetAward and GrantEraGiftAsync reject any row that started
+        // before the served era floor, so Activity_Refresh must stay silent too. Otherwise the client
+        // marks 557 open, pops umg_Invited01, gets refused without setting (50, 5573), and loops
+        // indefinitely on close.
+        if (conf != null && ActivityFreeItemsService.IsSpecialInvite(conf) &&
+            !DlcRuntimeOverrides.IsInsideServedEra(conf.StartTime, conf.EndTime))
+        {
+            Logger.GetByClassName().Info(
+                $"Refusing special-invite activity {activityId} (class='{conf.Class}') window {conf.StartTime}..{conf.EndTime}: " +
+                $"it does not belong to the served era (floor={DlcRuntimeOverrides.ActivationFloor()}, " +
+                $"stop={DlcRuntimeOverrides.ActivationEraEnd()}) for uid={player.Data.Uid}.");
+            return Task.FromResult(CallGSResult.NoResponse());
+        }
+
         // Timestamps are sent as NUMBERS, not as "yyyyMMddHHmm" strings. The client's ParseTime /
         // os.time treat a wall-clock table as UTC (probe: os.time{year=2026,month=10,day=5,hour=15,
         // min=32} == ParseTime('202610051532') == 1791214320 == 2026-10-05 15:32 UTC), while

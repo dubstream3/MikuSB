@@ -99,6 +99,37 @@ scenario("GlobalTimeWindows", function()
     })
     run("GlobalTimeWindows.off.lua", off)
     check("gtw off never reopens anything", off.IsInTime(FLOOR, FLOOR + 100, NOW) == false)
+
+    local dlc36Floor = 1778184000
+    local act557Start = FLOOR + 100
+    local act557End = dlc36Floor + 100
+    local tbCfg = {
+        [557] = { nId = 557, sClass = "free_items", nModeId = 1028, nStartTime = act557Start, nEndTime = act557End },
+        [283] = { nId = 283, sClass = "free_items", nModeId = 1035, nStartTime = 1745956800, nEndTime = 4083739200 },
+    }
+    local ae = env({
+        IsInTime = function(s, e) return e and e > 4000000000 end,
+        GetTime = function() return NOW end,
+        Activity = {
+            tbConfig = tbCfg,
+            LoadActivitiesConfig = function()
+                tbCfg[557].nStartTime = act557Start
+                tbCfg[557].nEndTime = act557End
+            end,
+            IsOpen = function(id)
+                local c = tbCfg[id]
+                return c ~= nil
+            end,
+        },
+    })
+    run("GlobalTimeWindows.lua", ae)
+    check("gtw keeps act 557 open in DLC 35", ae.Activity.IsOpen(557) == true)
+    -- Simulate DoOpenActivity overwriting nStartTime in memory before switching to DLC 36.
+    tbCfg[557].nStartTime = NOW - 3600
+    run("GlobalTimeWindows.dlc36.lua", ae)
+    check("gtw blocks act 557 in DLC 36", ae.Activity.IsOpen(557) == false)
+    check("gtw does not block mode 1035 (283) in DLC 36", ae.Activity.IsOpen(283) == true)
+    check("gtw dlc36 still relaxes in-era windows", ae.IsInTime(dlc36Floor + 10, dlc36Floor + 100, NOW) == true)
 end)
 
 -- ---------------------------------------------------------------------------

@@ -1,5 +1,8 @@
 using System.Reflection;
+using MikuSB.Data;
+using MikuSB.GameServer.Game.Activity;
 using MikuSB.GameServer.Game.Dlc;
+using MikuSB.Util;
 
 // L1 (static/deterministic) checks for the era-replay layer. Runs without a game client and without
 // Lua: the payloads are generated strings, so everything that can be proven here is proven here.
@@ -38,6 +41,15 @@ Check("inside before floor does not belong", !DlcEraWindow.IsInside(floor, stop,
 Check("inside without pin keeps shipped semantics", DlcEraWindow.IsInside(0, 0, 1, 2));
 Check("inside unknown start is not membership", !DlcEraWindow.IsInside(floor, stop, 0, stop - 1));
 Check("inside without stop accepts open end", DlcEraWindow.IsInside(floor, 0, floor, stop + 10));
+
+// Act 557 (2026-02-11 .. 2026-05-15) belongs to DLC 35 (2026-01-29 .. 2026-03-12) and MUST be
+// rejected by DLC 36 (2026-05-08 .. 2026-06-19) under strict era ownership.
+const long dlc36Floor = 1778184000; // 2026-05-08 04:00 +08:00
+const long dlc36Stop = 1781812800;  // 2026-06-19 04:00 +08:00
+const long act557Start = 1770753600; // 2026-02-11 04:00 +08:00
+const long act557End = 1778788800;   // 2026-05-15 04:00 +08:00
+Check("act 557 belongs to DLC 35", DlcEraWindow.IsInside(floor, 1773259200, act557Start, act557End));
+Check("act 557 does not belong to DLC 36", !DlcEraWindow.IsInside(dlc36Floor, dlc36Stop, act557Start, act557End));
 
 Check("intersects overlap", DlcEraWindow.Intersects(floor, stop, floor - 10, floor + 10));
 Check("intersects ending exactly at floor does not", !DlcEraWindow.Intersects(floor, stop, floor - 10, floor));
@@ -122,6 +134,8 @@ if (emitAt >= 0 && emitAt + 1 < args.Length)
     File.WriteAllText(Path.Combine(dir, "GachaTryWindows.off.lua"),
         DlcClientPatches.GachaTryWindowsFor(0, 0, 0, new uint[] { 561, 576 }, new uint[] { 561, 576 }));
     File.WriteAllText(Path.Combine(dir, "GlobalTimeWindows.off.lua"), DlcClientPatches.GlobalTimeWindowsFor(0, 0, 0));
+    File.WriteAllText(Path.Combine(dir, "GlobalTimeWindows.dlc36.lua"),
+        DlcClientPatches.GlobalTimeWindowsFor(dlc36Floor, dlc36Stop, 36));
     File.WriteAllText(Path.Combine(dir, "ActivityFaceQuiet.off.lua"), DlcClientPatches.ActivityFaceQuietFor(0, 0, 0));
     File.WriteAllText(Path.Combine(dir, "GachaPoolWindows.off.lua"), DlcClientPatches.GachaPoolWindowsFor(0, 0, 0));
     Console.WriteLine($"EraAudit: emitted {eraPayloads.Length + 7} payload(s) to {dir}");
@@ -136,6 +150,38 @@ Check("GachaTryWindows carries the trial groups",
 
 var audit = DlcClientPatches.AuditEraPayloads();
 Check("AuditEraPayloads reports nothing", audit.Count == 0, string.Join("; ", audit));
+
+var resAt = Array.IndexOf(args, "--resources");
+if (resAt >= 0 && resAt + 1 < args.Length)
+{
+    ConfigManager.Config.Path.ResourcePath = Path.GetFullPath(args[resAt + 1]);
+    ResourceManager.LoadGameData();
+
+    Check("DlcActivityData loaded 24 eras", GameData.DlcActivityData.Count == 24, GameData.DlcActivityData.Count.ToString());
+    Check("ActivityData loaded 452 rows", GameData.ActivityData.Count == 452, GameData.ActivityData.Count.ToString());
+    Check("DefendActData loaded 51 unique ids", GameData.DefendActData.Count == 51, GameData.DefendActData.Count.ToString());
+    Check("GachaData loaded 192 pools", GameData.GachaData.Count == 192, GameData.GachaData.Count.ToString());
+
+    var act557 = GameData.ActivityData.GetValueOrDefault(557u);
+    Check("act 557 exists and is special invite", act557 != null && ActivityFreeItemsService.IsSpecialInvite(act557));
+    Check("act 283 is free_items but not special invite",
+        GameData.ActivityData.TryGetValue(283u, out var act283) &&
+        ActivityFreeItemsService.IsFreeItems(act283) &&
+        !ActivityFreeItemsService.IsSpecialInvite(act283));
+
+    DlcRuntimeOverrides.SetRuntimeDlcId(35);
+    Check("DLC 35 floor is 2026-01-29 04:00", DlcRuntimeOverrides.GetPinnedActivity()?.EnterStartTime == "[202601290400]");
+    Check("DLC 35 accepts act 557", act557 != null && DlcRuntimeOverrides.IsInsideServedEra(act557.StartTime, act557.EndTime));
+    Check("DLC 35 GachaTry selects 38 acts", GachaTryService.SelectEraActIds().Count == 38, GachaTryService.SelectEraActIds().Count.ToString());
+
+    DlcRuntimeOverrides.SetRuntimeDlcId(36);
+    Check("DLC 36 floor is 2026-05-08 04:00", DlcRuntimeOverrides.GetPinnedActivity()?.EnterStartTime == "[202605080400]");
+    Check("DLC 36 rejects act 557", act557 != null && !DlcRuntimeOverrides.IsInsideServedEra(act557.StartTime, act557.EndTime));
+    Check("DLC 36 SelectDefendActId non-zero", DlcRuntimeOverrides.SelectDefendActId() != 0, DlcRuntimeOverrides.SelectDefendActId().ToString());
+    Check("DLC 36 SelectSeasonBossActId == 11", DlcRuntimeOverrides.SelectSeasonBossActId() == 11, DlcRuntimeOverrides.SelectSeasonBossActId().ToString());
+    Check("DLC 36 GachaTry selects TryID acts 605, 608", GachaTryService.SelectEraActIds().SequenceEqual(new uint[] { 605, 608 }), string.Join(",", GachaTryService.SelectEraActIds()));
+    DlcRuntimeOverrides.ClearRuntimeDlcId();
+}
 
 Console.WriteLine($"EraAudit: {passed} check(s) passed, {failures.Count} failed.");
 foreach (var failure in failures)
