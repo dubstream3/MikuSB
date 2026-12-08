@@ -40,7 +40,7 @@ public static class ModOnlineDownloadService
             return (false, "not_found", $"Mod project '{projectId}' is not in the catalog.", Status);
 
         var dl = entry.OnlineDownload;
-        var directUrls = CollectDirectUrls(dl);
+        var directUrls = CollectDirectUrls(dl, entry.ExpectedFileCount);
         var hasDirect = directUrls.Count > 0;
         var hasRepo = !string.IsNullOrWhiteSpace(dl?.Repo) && !string.IsNullOrWhiteSpace(dl?.AssetPattern);
         if (dl is null || !dl.Enabled || (!hasDirect && !hasRepo))
@@ -75,11 +75,20 @@ public static class ModOnlineDownloadService
         return (true, "started", "Download started.", Status);
     }
 
-    private static List<string> CollectDirectUrls(ModOnlineDownloadInfo? dl)
+    private static List<string> CollectDirectUrls(ModOnlineDownloadInfo? dl, int expectedFileCount = 0)
     {
         var list = new List<string>();
         if (dl is null)
             return list;
+
+        // Single-file catalog entries sometimes list historical filename aliases in download_urls;
+        // when download_url is explicitly set and expected_file_count == 1, download only that file
+        // instead of treating aliases as a multi-file bundle.
+        if (expectedFileCount == 1 && !string.IsNullOrWhiteSpace(dl.DownloadUrl))
+        {
+            list.Add(dl.DownloadUrl.Trim());
+            return list;
+        }
 
         if (dl.DownloadUrls is { Count: > 0 })
         {
@@ -107,7 +116,7 @@ public static class ModOnlineDownloadService
             var dl = entry.OnlineDownload!;
             var targets = new List<(string Url, string Name)>();
 
-            var directUrls = CollectDirectUrls(dl);
+            var directUrls = CollectDirectUrls(dl, entry.ExpectedFileCount);
             if (directUrls.Count > 0)
             {
                 foreach (var url in directUrls)

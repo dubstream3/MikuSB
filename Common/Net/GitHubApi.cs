@@ -363,6 +363,7 @@ public static class GitHubApi
             var candidates = Candidates(url, options.DirectAttempts);
             var probes = new List<SourceProbe>(candidates.Count);
             Exception? lastError = null;
+            var notFoundCount = 0;
 
             for (var index = 0; index < candidates.Count; index++)
             {
@@ -385,6 +386,11 @@ public static class GitHubApi
                 {
                     lastError = ex;
                     options.OnAttemptFailed?.Invoke(probe.Host, ex.Message);
+                    if (IsNotFoundError(ex) && ++notFoundCount >= 3)
+                    {
+                        Logger.Warn($"Stopping mirror retries for {UrlPath(url)}: {notFoundCount} sources returned 404 Not Found.");
+                        throw lastError;
+                    }
                 }
             }
 
@@ -392,18 +398,18 @@ public static class GitHubApi
             // MirrorHub node list (trying direct Pages/Raw and then the built-in mirrors for the small
             // JSON feed) and walk the unseen compatible nodes under the same watchdog before giving up
             // on speed and entering SlowSourceFallback.
-            var fallbackMirrors = await ResolveFallbackMirrorsAsync(url, client, cancellationToken);
-            if (fallbackMirrors.Count > 0)
+            var fallbackUrls = await ResolveFallbackCandidateUrlsAsync(url, client, cancellationToken);
+            if (fallbackUrls.Count > 0)
             {
                 Logger.Warn(
-                    $"Built-in GitHub mirrors did not meet requirements; switching to {fallbackMirrors.Count} "
+                    $"Built-in GitHub mirrors did not meet requirements; switching to {fallbackUrls.Count} "
                     + $"dynamic node(s) from {MirrorHubName} ({MirrorHubAttributionUrl}).");
-                options.OnMirrorFallback?.Invoke(MirrorHubName, fallbackMirrors.Count, MirrorHubAttributionUrl);
+                options.OnMirrorFallback?.Invoke(MirrorHubName, fallbackUrls.Count, MirrorHubAttributionUrl);
 
-                var totalCount = candidates.Count + fallbackMirrors.Count;
-                for (var i = 0; i < fallbackMirrors.Count; i++)
+                var totalCount = candidates.Count + fallbackUrls.Count;
+                for (var i = 0; i < fallbackUrls.Count; i++)
                 {
-                    var candidate = fallbackMirrors[i] + url;
+                    var candidate = fallbackUrls[i];
                     var index = candidates.Count + i;
                     var probe = new SourceProbe(candidate, isMirror: true);
                     probes.Add(probe);
@@ -423,6 +429,11 @@ public static class GitHubApi
                     {
                         lastError = ex;
                         options.OnAttemptFailed?.Invoke(probe.Host, ex.Message);
+                        if (IsNotFoundError(ex) && ++notFoundCount >= 3)
+                        {
+                            Logger.Warn($"Stopping mirror retries for {UrlPath(url)}: {notFoundCount} sources returned 404 Not Found.");
+                            throw lastError;
+                        }
                     }
                 }
             }
@@ -550,15 +561,15 @@ public static class GitHubApi
             if (text != null)
                 return text;
 
-            var fallbackMirrors = await ResolveFallbackMirrorsAsync(url, client, cancellationToken);
-            if (fallbackMirrors.Count > 0)
+            var fallbackUrls = await ResolveFallbackCandidateUrlsAsync(url, client, cancellationToken);
+            if (fallbackUrls.Count > 0)
             {
                 Logger.Debug(
-                    $"Built-in mirrors could not serve{UrlPath(url)}; trying {fallbackMirrors.Count} "
+                    $"Built-in mirrors could not serve{UrlPath(url)}; trying {fallbackUrls.Count} "
                     + $"dynamic node(s) from {MirrorHubName} ({MirrorHubAttributionUrl}).");
-                options.OnMirrorFallback?.Invoke(MirrorHubName, fallbackMirrors.Count, MirrorHubAttributionUrl);
+                options.OnMirrorFallback?.Invoke(MirrorHubName, fallbackUrls.Count, MirrorHubAttributionUrl);
 
-                text = await TryCandidatesAsync(fallbackMirrors.Select(mirror => mirror + url));
+                text = await TryCandidatesAsync(fallbackUrls);
                 if (text != null)
                     return text;
             }
@@ -871,6 +882,54 @@ public static class GitHubApi
         return FilterMirrorHubNodes(nodes, capability, Mirrors);
     }
 
+    private static async Task<IReadOnlyList<string>> ResolveFallbackCandidateUrlsAsync(
+        string targetUrl,
+        HttpClient client,
+        CancellationToken cancellationToken)
+    {
+        if (!IsMirrorHubFallbackEnabled)
+            return [];
+
+        var nodes = await GetMirrorHubNodesAsync(client, cancellationToken);
+        if (nodes.Count == 0)
+            return [];
+
+        var capability = InferRequiredCapability(targetUrl);
+        var prefixes = FilterMirrorHubNodes(nodes, capability, Mirrors);
+        var urls = new List<string>(prefixes.Count + 4);
+        foreach (var prefix in prefixes)
+            urls.Add(prefix + targetUrl);
+
+        if (string.Equals(capability, "raw", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var node in nodes)
+            {
+                if (!string.Equals(node.Category, "cdn_raw", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var cdnDomain = NormalizeMirrorDomain(node.Domain ?? node.Url);
+                if (cdnDomain != null && Uri.TryCreate(cdnDomain, UriKind.Absolute, out var cdnUri))
+                {
+                    var cdnUrl = TryBuildCdnRawUrl(targetUrl, cdnUri.Host);
+                    if (cdnUrl != null && !urls.Contains(cdnUrl, StringComparer.OrdinalIgnoreCase))
+                        urls.Add(cdnUrl);
+                }
+            }
+        }
+
+        return urls;
+    }
+
+    private static bool IsNotFoundError(Exception ex)
+    {
+        if (ex is not GitHubDownloadException { Failure: GitHubDownloadFailure.Http } dl)
+            return false;
+
+        return dl.Message.Contains("404", StringComparison.OrdinalIgnoreCase)
+               || dl.Message.Contains("Resource not found", StringComparison.OrdinalIgnoreCase)
+               || dl.Message.Contains("NotFound", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static async Task<IReadOnlyList<MirrorHubNode>> GetMirrorHubNodesAsync(
         HttpClient client,
         CancellationToken cancellationToken)
@@ -1045,9 +1104,10 @@ public static class GitHubApi
                 return null;
 
             return feed.Nodes
-                .Where(node => node is { Verified: true }
-                               && !string.IsNullOrWhiteSpace(node.Domain)
-                               && string.Equals(node.Category, "universal_proxy", StringComparison.OrdinalIgnoreCase))
+                .Where(node => node.Verified != false
+                               && (!string.IsNullOrWhiteSpace(node.Domain) || !string.IsNullOrWhiteSpace(node.Url))
+                               && (string.Equals(node.Category, "universal_proxy", StringComparison.OrdinalIgnoreCase)
+                                   || string.Equals(node.Category, "cdn_raw", StringComparison.OrdinalIgnoreCase)))
                 .ToList();
         }
         catch (JsonException)
@@ -1068,19 +1128,20 @@ public static class GitHubApi
                 excludedHosts.Add(existingUri.Host);
         }
 
-        var result = new List<string>(nodes.Count);
+        var primary = new List<string>(nodes.Count);
+        var ipv6Tier = new List<string>();
         var seenHosts = new HashSet<string>(excludedHosts, StringComparer.OrdinalIgnoreCase);
 
         foreach (var node in nodes)
         {
-            if (!node.Verified || !string.Equals(node.Category, "universal_proxy", StringComparison.OrdinalIgnoreCase))
+            if (node.Verified == false || !string.Equals(node.Category, "universal_proxy", StringComparison.OrdinalIgnoreCase))
                 continue;
 
             if (requiredCapability != null && node.Capabilities is { Count: > 0 }
                 && !node.Capabilities.Any(cap => string.Equals(cap, requiredCapability, StringComparison.OrdinalIgnoreCase)))
                 continue;
 
-            var prefix = NormalizeMirrorDomain(node.Domain);
+            var prefix = NormalizeMirrorDomain(node.Domain ?? node.Url);
             if (prefix == null)
                 continue;
 
@@ -1088,10 +1149,53 @@ public static class GitHubApi
             if (!seenHosts.Add(host))
                 continue;
 
-            result.Add(prefix);
+            // MirrorHub's dual-stack probe ranks v6.* nodes high, but IPv4-only clients frequently
+            // stall at 0 KB/s on them; keep them as last-resort nodes behind IPv4-friendly proxies.
+            if (host.StartsWith("v6.", StringComparison.OrdinalIgnoreCase))
+                ipv6Tier.Add(prefix);
+            else
+                primary.Add(prefix);
         }
 
-        return result;
+        primary.AddRange(ipv6Tier);
+        return primary;
+    }
+
+    private static string? TryBuildCdnRawUrl(string targetUrl, string cdnHost)
+    {
+        if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri))
+            return null;
+
+        if (!uri.Host.Equals("raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var segments = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length < 4)
+            return null;
+
+        var owner = segments[0];
+        var repo = segments[1];
+        string branch;
+        int pathStart;
+
+        if (segments.Length >= 6
+            && segments[2].Equals("refs", StringComparison.OrdinalIgnoreCase)
+            && segments[3].Equals("heads", StringComparison.OrdinalIgnoreCase))
+        {
+            branch = segments[4];
+            pathStart = 5;
+        }
+        else
+        {
+            branch = segments[2];
+            pathStart = 3;
+        }
+
+        if (pathStart >= segments.Length)
+            return null;
+
+        var path = string.Join('/', segments.Skip(pathStart));
+        return $"https://{cdnHost}/gh/{owner}/{repo}@{branch}/{path}";
     }
 
     private static string? NormalizeMirrorDomain(string? rawDomain)
@@ -1100,6 +1204,11 @@ public static class GitHubApi
             return null;
 
         var domain = rawDomain.Trim().TrimEnd('/');
+        if (domain.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            domain = domain["https://".Length..];
+        else if (domain.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            domain = domain["http://".Length..];
+
         if (domain.Length == 0
             || domain.Contains("://", StringComparison.Ordinal)
             || domain.IndexOfAny(['/', '?', '#', '@', ' ', '\t', '\r', '\n']) >= 0)
@@ -1164,14 +1273,26 @@ public static class GitHubApi
         [JsonPropertyName("domain")]
         public string? Domain { get; set; }
 
+        [JsonPropertyName("url")]
+        public string? Url { get; set; }
+
+        [JsonPropertyName("apex")]
+        public string? Apex { get; set; }
+
         [JsonPropertyName("category")]
         public string? Category { get; set; }
+
+        [JsonPropertyName("latency_ms")]
+        public double? LatencyMs { get; set; }
+
+        [JsonPropertyName("bandwidth_mbps")]
+        public double? BandwidthMbps { get; set; }
 
         [JsonPropertyName("capabilities")]
         public List<string>? Capabilities { get; set; }
 
         [JsonPropertyName("verified")]
-        public bool Verified { get; set; }
+        public bool? Verified { get; set; }
     }
 
     private static string[] ResolveMirrors()
@@ -1190,25 +1311,26 @@ public static class GitHubApi
     private static readonly string[] DefaultMirrorHubFeedUrls =
     [
         "https://mihsian77.github.io/MirrorHub/active-nodes.json",
-        "https://raw.githubusercontent.com/mihsian77/MirrorHub/refs/heads/main/active-nodes.json"
+        "https://raw.githubusercontent.com/mihsian77/MirrorHub/refs/heads/main/active-nodes.json",
+        "https://mihsian77.github.io/MirrorHub/mirrors.json",
+        "https://raw.githubusercontent.com/mihsian77/MirrorHub/refs/heads/main/mirrors.json"
     ];
 
     /// <summary>
-    ///     Probed from the maintainer's machine on 2026-10-24 through a direct connection: each entry
-    ///     completed a full 34 MB archive with a valid zip header. The ~30 sites dropped from the
-    ///     original list were dead, DNS-invalid, rate limited (429) or returned a non-archive body.
+    ///     Top multi-apex universal proxies verified by MirrorHub plus long-lived fallback mirrors.
+    ///     Dead/retired nodes (git.669966.xyz, ghpxy.hwinzniej.top, gh.catmak.name) were replaced.
     /// </summary>
     private static readonly string[] DefaultMirrors =
     [
-        "https://cdn.akaere.online/",
-        "https://github.ednovas.xyz/",
-        "https://gh-proxy.com/",
-        "https://ghproxy.imciel.com/",
-        "https://gh.catmak.name/",
-        "https://git.669966.xyz/",
+        "https://edgeone.gh-proxy.org/",
+        "https://v4.gh-proxy.org/",
+        "https://git.820828.xyz/",
+        "https://github.880824.xyz/",
+        "https://gp.871201.xyz/",
+        "https://hub.ddayh.com/",
         "https://fastgit.cc/",
-        "https://ghpxy.hwinzniej.top/",
-        "https://git.yylx.win/",
-        "https://tvv.tw/"
+        "https://cdn.akaere.online/",
+        "https://gh-proxy.com/",
+        "https://ghproxy.imciel.com/"
     ];
 }

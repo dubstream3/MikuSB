@@ -30,8 +30,7 @@
         "asset_pattern": "^Patch_DLC1-4_Extend.*_P\\.pak$",
         "download_url": "https://github.com/dubstream3/MikuSB-Resource/releases/download/DLC1-4/Patch_DLC1-4_Extend_100_P.pak",
         "download_urls": [
-          "https://github.com/dubstream3/MikuSB-Resource/releases/download/DLC1-4/Patch_DLC1-4_Extend_100_P.pak",
-          "https://github.com/dubstream3/MikuSB-Resource/releases/download/DLC1-4/Patch_DLC1-4_Extend.pak"
+          "https://github.com/dubstream3/MikuSB-Resource/releases/download/DLC1-4/Patch_DLC1-4_Extend_100_P.pak"
         ],
         "placeholder_note": ""
       },

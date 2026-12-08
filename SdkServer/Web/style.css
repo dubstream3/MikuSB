@@ -264,6 +264,23 @@ pre.out {
 
 /* Topbar right side: language picker + status. */
 .topbar .top-right { display: flex; align-items: center; gap: 12px; }
+.topbar .github-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--muted);
+  border: 1px solid transparent;
+  text-decoration: none;
+  transition: color .15s, background .15s, border-color .15s;
+}
+.topbar .github-link:hover {
+  color: var(--text);
+  background: var(--panel-2);
+  border-color: var(--line);
+}
 .lang { font: inherit; font-size: 12.5px; padding: 4px 6px; border-radius: 7px; }
 
 .era-card .era-name { font-size: 13px; font-weight: 600; }
