@@ -490,7 +490,8 @@ public static class GitHubApi
         string url,
         GitHubDownloadOptions? options = null,
         HttpClient? client = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<string, bool>? validate = null)
     {
         options ??= new GitHubDownloadOptions();
         var owned = client == null;
@@ -510,7 +511,9 @@ public static class GitHubApi
                     {
                         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                         timeoutCts.CancelAfter(timeout);
-                        using var response = await client.GetAsync(candidate, HttpCompletionOption.ResponseContentRead,
+                        using var request = new HttpRequestMessage(HttpMethod.Get, candidate);
+                        request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
+                        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead,
                             timeoutCts.Token);
                         if (!response.IsSuccessStatusCode)
                             throw new GitHubDownloadException(GitHubDownloadFailure.Http, host,
@@ -519,6 +522,9 @@ public static class GitHubApi
                         var text = await response.Content.ReadAsStringAsync(timeoutCts.Token);
                         if (string.IsNullOrWhiteSpace(text))
                             throw new GitHubDownloadException(GitHubDownloadFailure.Empty, host, $"{host} returned an empty file.");
+
+                        if (validate != null && !validate(text))
+                            throw new GitHubDownloadException(GitHubDownloadFailure.Other, host, $"{host} returned an invalid text payload.");
 
                         options.OnSucceeded?.Invoke(host, true);
                         if (failures.Count > 0)
@@ -1194,15 +1200,15 @@ public static class GitHubApi
     /// </summary>
     private static readonly string[] DefaultMirrors =
     [
-        "https://git.669966.xyz/",
-        "https://fastgit.cc/",
-        "https://github.ednovas.xyz/",
         "https://cdn.akaere.online/",
+        "https://github.ednovas.xyz/",
         "https://gh-proxy.com/",
         "https://ghproxy.imciel.com/",
+        "https://gh.catmak.name/",
+        "https://git.669966.xyz/",
+        "https://fastgit.cc/",
         "https://ghpxy.hwinzniej.top/",
         "https://git.yylx.win/",
-        "https://gh.catmak.name/",
         "https://tvv.tw/"
     ];
 }

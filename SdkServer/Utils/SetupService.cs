@@ -294,7 +294,7 @@ public static class SetupService
 
         void Add(string exe, string source)
         {
-            if (exe.Length == 0 || !seen.Add(exe))
+            if (exe.Length == 0 || !seen.Add(exe) || !IsValidCandidate(exe))
             {
                 return;
             }
@@ -340,6 +340,34 @@ public static class SetupService
         }
 
         return found.Take(16).ToList();
+    }
+
+    /// <summary>
+    ///     Auto-detect must only surface real Snowbreak UE4 installs (<c>...\Game\Binaries\Win64\Game.exe</c>
+    ///     with a sibling <c>Game\Content\Paks</c> tree). Many unrelated games (RPG Maker, visual novels, etc.)
+    ///     ship a top-level <c>Game.exe</c> and would otherwise pollute the candidate list and exhaust the cap.
+    /// </summary>
+    private static bool IsValidCandidate(string exe)
+    {
+        if (string.IsNullOrWhiteSpace(exe))
+        {
+            return false;
+        }
+
+        var normalized = exe.Replace('/', '\\');
+        if (!normalized.EndsWith(@"\Game\Binaries\Win64\Game.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        try
+        {
+            return Probe(exe).Valid;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -610,7 +638,9 @@ public static class SetupService
         try
         {
             var exe = ResolveExe(path);
-            if (exe.Length > 0 && File.Exists(exe) && !found.Contains(exe, StringComparer.OrdinalIgnoreCase))
+            if (exe.Length > 0
+                && !found.Contains(exe, StringComparer.OrdinalIgnoreCase)
+                && IsValidCandidate(exe))
             {
                 found.Add(exe);
             }

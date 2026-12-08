@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using MikuSB.Internationalization;
 using MikuSB.Net;
 using MikuSB.Util;
@@ -109,10 +110,11 @@ public static class UpdateService
             if (published == null)
                 return Remember(new UpdateCheck(BuildVersion.Current, null, false, null, 0, null, "version_unavailable"));
 
-            // The published version.txt is the whole answer: same text as the running build means there is
-            // nothing to do, anything else (newer, older, a hand-edited tag) means the two builds differ.
+            // Only offer an update when the published version is strictly newer than the running build.
+            // Mirrors/CDNs can briefly serve a stale version.txt, and comparing with != would falsely
+            // prompt a downgrade (e.g. 6.4.3 -> 6.4.2).
             var latest = BuildVersion.Normalize(published);
-            var available = !string.Equals(latest, BuildVersion.Current, StringComparison.OrdinalIgnoreCase);
+            var available = BuildVersion.IsNewer(latest, BuildVersion.Current);
             var assetName = available ? AssetNameForCurrentPlatform() : null;
 
             return Remember(new UpdateCheck(
@@ -333,15 +335,22 @@ public static class UpdateService
     /// </summary>
     private static async Task<string?> ReadPublishedVersionAsync(HttpClient client, CancellationToken cancellationToken)
     {
-        foreach (var url in VersionFileUrls)
+        var cacheBuster = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        foreach (var baseUrl in VersionFileUrls)
         {
+            var url = $"{baseUrl}?t={cacheBuster}";
             var text = await GitHubApi.ReadTextAsync(
                 url,
                 new GitHubDownloadOptions { TimeoutSeconds = ReleaseCheckTimeoutSeconds, HeaderTimeoutSeconds = 8 },
                 client,
-                cancellationToken);
+                cancellationToken,
+                validate: payload => ParseVersionText(payload) != null);
             if (text != null)
-                return ParseVersionText(text);
+            {
+                var parsed = ParseVersionText(text);
+                if (parsed != null)
+                    return parsed;
+            }
         }
 
         // One warning for the whole lookup instead of one debug line per dropped source: the per-source
@@ -350,6 +359,8 @@ public static class UpdateService
                     "the update check reports version_unavailable.");
         return null;
     }
+
+    private static readonly Regex VersionPattern = new(@"^\d+(\.\d+){1,3}$", RegexOptions.Compiled);
 
     private static string? ParseVersionText(string text)
     {
@@ -367,8 +378,9 @@ public static class UpdateService
                 value = value[1..];
 
             value = value.TrimStart('=').Trim();
+            var normalized = BuildVersion.Normalize(value);
 
-            return value.Length == 0 ? null : value;
+            return VersionPattern.IsMatch(normalized) ? normalized : null;
         }
 
         return null;
