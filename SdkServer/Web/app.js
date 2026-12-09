@@ -2566,6 +2566,7 @@ const MOD_STRINGS = {
     'replay.retired.tip': '第 {0} 期需要安装并启用 DLC1-4 补充包，请前往「MOD 管理」页面获取或导入。',
     'replay.retired.banner': 'DLC 1–4 老期资产已从 3.6 客户端移除。请前往「MOD 管理」下载或导入 DLC1-4 补充包后即可解锁复刻。',
     'replay.retired.gotoMods': '前往 MOD 管理',
+    'replay.openworldPakWarn': '1.2（第 2 期）/ 1.3（第 3 期）大世界探索涉及地图与剧情资源包覆写（Patch_MikuEra_Overlay_200_P.pak）：请在未启动游戏（先关闭客户端）时切换进出这两期，再启动游戏以生效或恢复默认（如新星开拓）；联机客户端也需同步更新或移除对应 pak 文件。',
     'replay.days': '{0} 天',
     'mods.title': 'MOD 管理',
     'mods.setupRequired': '尚未完成客户端路径初始化。请先在「初始化」页面确认游戏路径，系统将自动读取并创建 Game\\Content\\Paks\\mods 目录。',
@@ -2632,6 +2633,7 @@ const MOD_STRINGS = {
     'replay.retired.tip': 'Era {0} requires the DLC 1–4 extension pak. Open the Mods tab to download or import it.',
     'replay.retired.banner': 'DLC 1–4 assets were removed from the 3.6 client. Download or import the DLC 1–4 extension pak on the Mods page to unlock replay.',
     'replay.retired.gotoMods': 'Open Mods',
+    'replay.openworldPakWarn': 'Eras 2 (1.2) and 3 (1.3) override open-world map and story assets via Patch_MikuEra_Overlay_200_P.pak: switch into or out of these eras while the game is closed, then launch the game so the change takes effect (or restores defaults such as VirCapture). Remote clients must also copy or remove that pak in Game\\Content\\Paks\\mods.',
     'replay.days': '{0} days',
     'mods.title': 'Mod Manager',
     'mods.setupRequired': 'Client path is not configured yet. Complete Setup first so the server can read/create Game\\Content\\Paks\\mods.',
@@ -3308,6 +3310,7 @@ async function renderReplay() {
       ${eras.some((era) => era.retired) ? '<a id="replay-goto-mods" class="link-btn hidden" hidden href="#/mods">' + esc(t('replay.retired.gotoMods')) + '</a>' : ''}
     </div>
     <p class="note">${esc(t('replay.pick'))}</p>
+    <div id="replay-pak-warn" class="callout warn hidden" hidden>${esc(t('replay.openworldPakWarn'))}</div>
     ${eras.some((era) => era.retired) ? '<div class="callout info"><span>' + esc(t('replay.retired.banner')) + '</span><a class="link-btn" href="#/mods">' + esc(t('replay.retired.gotoMods')) + '</a></div>' : ''}
     <div class="era-grid" id="era-grid"></div>
     <div id="era-detail"></div>
@@ -3317,6 +3320,7 @@ async function renderReplay() {
   const detail = document.getElementById('era-detail');
   const applyBtn = document.getElementById('replay-apply');
   const gotoModsBtn = document.getElementById('replay-goto-mods');
+  const pakWarnEl = document.getElementById('replay-pak-warn');
   const selectedLabel = document.getElementById('replay-selected');
 
   const matches = (era) => {
@@ -3383,6 +3387,7 @@ async function renderReplay() {
     `;
   };
 
+  const isOpenWorldPakEra = (id) => id === 2 || id === 3;
   const syncApply = () => {
     const selected = eras.find((era) => era.id === state.replaySelected) || null;
     selectedLabel.textContent = selected ? t('replay.selected', eraLabel(selected, selected.id)) : '';
@@ -3393,6 +3398,11 @@ async function renderReplay() {
     if (gotoModsBtn) {
       gotoModsBtn.classList.toggle('hidden', !retired);
       gotoModsBtn.hidden = !retired;
+    }
+    if (pakWarnEl) {
+      const showPakWarn = isOpenWorldPakEra(current.id) || isOpenWorldPakEra(state.replaySelected);
+      pakWarnEl.classList.toggle('hidden', !showPakWarn);
+      pakWarnEl.hidden = !showPakWarn;
     }
   };
 

@@ -113,6 +113,15 @@ public class Chess_LevelFail : CallGSHandler
         Task.FromResult(CallGSResult.NoResponse());
 }
 
+// Fire-and-forget map save notification sent by ChessData:C2S_OnMapSave (ChessData.lua:578);
+// board state itself is already persisted via SetStrAttribute, and there is no s2c.Register.
+[CallGSApi("chess.apply_on_map_save")]
+public class Chess_ApplyOnMapSave : CallGSHandler
+{
+    protected override Task<CallGSResult> HandleAsync(CallGSContext context, string param) =>
+        Task.FromResult(CallGSResult.NoResponse());
+}
+
 public sealed class ChessFormationParam
 {
     [JsonPropertyName("tbFormation")] public JsonNode? Formation { get; set; }

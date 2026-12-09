@@ -1605,6 +1605,26 @@ public static class DlcClientPatches
         return c
         end
         end
+        -- ChessConfig:GetGridDefineByModuleName (ChessConfig.lua:97) calls string.gsub(tbLine.Nul, ...)
+        -- without a nil guard, but 3.6 chess/*/grids.txt dropped the Nul column, crashing
+        -- ChessGameMode.ReceiveBeginPlay and leaving the camera stuck in the sky. Backfill Nul.
+        local function chessgridfix()
+        if type(LoadCsv) == [[function]] and not _G.bMikuChessGridCsvFix then
+        _G.bMikuChessGridCsvFix = true
+        local oldLoadCsv = LoadCsv
+        LoadCsv = function(sPath, nHeader)
+        local rows = oldLoadCsv(sPath, nHeader)
+        if type(sPath) == [[string]] and string.find(sPath, [[grids%.txt]]) and type(rows) == [[table]] then
+        for _, row in ipairs(rows) do
+        if type(row) == [[table]] and row.Nul == nil then
+        row.Nul = row.Name or [[]]
+        end
+        end
+        end
+        return rows
+        end
+        end
+        end
         -- GetCurMainUI() delegates to GetTimeConf(), which prefers the act attribute and otherwise picks the first row
         -- whose window is open, so a switch can still hand back the prior era row before the act
         -- attribute is rewritten. dstamp() fixes the row for the era; this makes the accessor return
@@ -2438,6 +2458,7 @@ public static class DlcClientPatches
         defstamp()
         defgate()
         dwhook()
+        chessgridfix()
         dzhook()
         obhook()
         rephook()
