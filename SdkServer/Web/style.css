@@ -320,6 +320,40 @@ pre.out {
 
 .chip-var { color: var(--muted); font-size: 11px; text-transform: lowercase; }
 
+/* Standalone gameplay modes on the replay card & detail pane. */
+.era-card .era-modes { font-size: 11.5px; color: var(--muted); }
+.modes-block {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.modes-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.modes-title { font-weight: 600; font-size: 13.5px; }
+.mode-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.mode-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+.mode-chip.unplayable { opacity: 0.72; }
+.mode-name { font-weight: 500; }
+.mode-cat { color: var(--muted); font-size: 11px; }
+.mode-status {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.mode-status.playable { background: rgba(74, 222, 128, .14); color: #4ade80; }
+.mode-status.unplayable { background: rgba(148, 163, 184, .14); color: var(--muted); }
+
 .check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; }
 .small { font-size: 12.5px; }
 .muted { color: var(--muted); }

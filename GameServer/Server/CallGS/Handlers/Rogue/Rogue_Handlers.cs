@@ -35,17 +35,42 @@ public class RogueLogic_EnterRogue : CallGSHandler
     }
 }
 
-// Daily trial/buff slots. The server has no day-up buff table loaded, so both lists stay empty --
-// the client loops over them, and an empty array simply renders nothing.
+// Daily trial/buff slots (dlc/dlc1/rogue/role.txt & dayupbuff.txt). Pick 3 distinct valid role IDs
+// and 3 daily buffs (one each for Lv 1/2/3) deterministically per calendar day so the daily buff
+// panel and bonus-character triggers work without requiring a separate server-side CSV loader.
 [CallGSApi("RogueLogic_FetchDailyBuff")]
 public class RogueLogic_FetchDailyBuff : CallGSHandler
 {
+    private static readonly uint[] ValidRoleIds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21];
+    private static readonly uint[] Lv1BuffIds = [4, 5, 10, 11, 12];
+    private static readonly uint[] Lv2BuffIds = [1, 3, 9];
+    private static readonly uint[] Lv3BuffIds = [2, 6, 7, 8];
+
     protected override Task<CallGSResult> HandleAsync(CallGSContext context, string param)
     {
+        var today = DateTime.Now.Date;
+        var rng = new Random(today.Year * 10000 + today.Month * 100 + today.Day);
+
+        var roles = new JsonArray();
+        var pool = new List<uint>(ValidRoleIds);
+        for (var i = 0; i < 3 && pool.Count > 0; i++)
+        {
+            var idx = rng.Next(pool.Count);
+            roles.Add(new JsonObject { ["nID"] = pool[idx] });
+            pool.RemoveAt(idx);
+        }
+
+        var buffs = new JsonArray
+        {
+            new JsonObject { ["nID"] = Lv1BuffIds[rng.Next(Lv1BuffIds.Length)] },
+            new JsonObject { ["nID"] = Lv2BuffIds[rng.Next(Lv2BuffIds.Length)] },
+            new JsonObject { ["nID"] = Lv3BuffIds[rng.Next(Lv3BuffIds.Length)] }
+        };
+
         return Task.FromResult(CallGSResult.Ok(new JsonObject
         {
-            ["tbDailyBuffRole"] = new JsonArray(),
-            ["tbDailyBuff"] = new JsonArray()
+            ["tbDailyBuffRole"] = roles,
+            ["tbDailyBuff"] = buffs
         }));
     }
 }

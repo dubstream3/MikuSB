@@ -17,8 +17,11 @@ public class HandlerNtfSetAttr : Handler
             return;
         }
 
-        player.Attributes.Set(req.Gid, req.Sid, req.Val);
+        var attr = player.Attributes.Set(req.Gid, req.Sid, req.Val);
         DatabaseHelper.SaveDatabaseType(player.Data);
+        var sync = new NtfSyncPlayer();
+        player.Attributes.SyncTo(sync, attr);
+        await player.SendPacket(CmdIds.NtfSyncAttr, sync);
         await player.OnHeartBeat();
     }
 }

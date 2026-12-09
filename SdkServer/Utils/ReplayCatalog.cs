@@ -14,6 +14,12 @@ public sealed record ReplayCharacter(
     string Skin,
     uint ActivityId);
 
+/// <summary>One standalone gameplay mode shipped in an era, with its current server playability.</summary>
+public sealed record ReplayMode(
+    string Name,
+    string Category,
+    bool Playable);
+
 /// <summary>One DLC era, i.e. one card the operator can click.</summary>
 public sealed record ReplayEra(
     uint Id,
@@ -38,7 +44,8 @@ public sealed record ReplayEra(
     /// reference but neither the command nor the panel will serve them until the extension pack is enabled.
     /// </summary>
     bool Retired,
-    IReadOnlyList<ReplayCharacter> Characters);
+    IReadOnlyList<ReplayCharacter> Characters,
+    IReadOnlyList<ReplayMode> Modes);
 
 /// <summary>Everything the replay page needs, plus the era the server is actually serving.</summary>
 public sealed record ReplaySnapshot(
@@ -82,40 +89,188 @@ public static class ReplayCatalog
     /// <c>docs/reference/snowbreak-version-info/INDEX.md</c>. Resolves each suit key against <c>card.json</c>
     /// so every locale gets accurate character/outfit labels while avoiding rerun contamination in old trial tables.
     /// </summary>
+    private sealed record ModeMeta(string Zh, string En, string Category, bool Playable);
+
+    private static ModeMeta Mini(string zh, string en, bool playable = true) => new(zh, en, "minigame", playable);
+    private static ModeMeta Chal(string zh, string en, bool playable = true) => new(zh, en, "challenge", playable);
+
     private sealed record EraVersionMeta(
         string Version,
         string ThemeZh,
         string StartUtc8,
         string EndUtc8,
         int DurationDays,
-        (string SuitKey, string FallbackZh)[] Featured);
+        (string SuitKey, string FallbackZh)[] Featured,
+        ModeMeta[] Modes);
 
     private static readonly Dictionary<uint, EraVersionMeta> VersionIndex = new()
     {
-        [1]  = new("1.1", "明灯新仪",   "2023-08-07 10:05", "2023-09-21 04:00", 45, [("girl142_suits", "辰星-云篆")]),
-        [2]  = new("1.2", "迷雾之梦",   "2023-09-21 16:50", "2023-11-02 04:00", 42, [("girl062_suits", "晴-藏锋")]),
-        [3]  = new("1.3", "翠星假日",   "2023-11-03 00:00", "2023-12-14 04:00", 42, [("girl122_suits", "猫汐尔-溯影")]),
-        [4]  = new("1.4", "雪境危途",   "2023-12-14 16:50", "2024-01-18 04:00", 35, [("girl171_suits", "苔丝-魔术师")]),
-        [5]  = new("1.5", "缭乱舞曲",   "2024-01-18 16:50", "2024-03-07 04:00", 49, [("girl151_suits", "凯茜娅-蓝闪")]),
-        [6]  = new("1.6", "尽灼天幕",   "2024-03-07 16:50", "2024-04-18 04:00", 42, [("girl161_suits", "伊切尔-豹豹")]),
-        [7]  = new("1.7", "素影遗痕",   "2024-04-18 16:50", "2024-05-30 04:00", 42, [("girl072_suits", "琴诺-悖谬"), ("girl112_suits", "恩雅-羽蜕")]),
-        [8]  = new("1.8", "幻现幻归",   "2024-05-30 16:50", "2024-07-11 04:00", 42, [("girl132_suits", "瑟瑞斯-瞬刻")]),
-        [9]  = new("2.0", "空都演绎",   "2024-07-11 10:00", "2024-08-22 04:00", 42, [("girl023_suits", "里芙-无限之视"), ("girl083_suits", "芬妮-辉耀")]),
-        [10] = new("2.1", "极夜行动",   "2024-08-22 16:50", "2024-09-26 04:00", 35, [("girl181_suits", "薇蒂雅-龙舌兰")]),
-        [11] = new("2.2", "碧水暇日",   "2024-09-26 10:00", "2024-11-07 04:00", 42, [("girl152_suits", "凯茜娅-朝翼"), ("girl053_suits", "茉莉安-幽潮")]),
-        [23] = new("2.3", "漠北寻风",   "2024-11-07 16:50", "2024-12-19 04:00", 42, [("girl043_suits", "芙提雅-驰掣")]),
-        [24] = new("2.4", "洄纠暗流",   "2024-12-19 16:50", "2025-01-23 04:00", 35, [("girl201_suits", "卜卜-小天师")]),
-        [25] = new("2.5", "夙圆心行",   "2025-01-23 10:00", "2025-03-06 04:00", 42, [("girl143_suits", "辰星-琼弦"), ("girl103_suits", "肴-夜天光")]),
-        [26] = new("2.6", "荒城栖花",   "2025-03-06 16:50", "2025-04-17 04:00", 42, [("girl113_suits", "恩雅-澜风")]),
-        [27] = new("2.7", "渊沉曙色",   "2025-04-17 11:00", "2025-05-29 04:00", 42, [("girl211_suits", "奈莉德-冥河代理人"), ("girl032_suits", "妮塔-悸响")]),
-        [28] = new("2.8", "罅隙轨迹",   "2025-05-29 16:50", "2025-07-10 04:00", 42, [("girl182_suits", "薇蒂雅-天鹅座")]),
-        [30] = new("3.0", "合题诗篇",   "2025-07-10 10:00", "2025-08-21 04:00", 42, [("girl153_suits", "凯茜娅-狂诗"), ("girl172_suits", "苔丝-绮幻")]),
-        [31] = new("3.1", "逆光怒放",   "2025-08-21 16:00", "2025-09-25 04:00", 35, [("girl221_suits", "克罗瑞娜-绯月")]),
-        [32] = new("3.2", "灿海假日",   "2025-09-25 10:00", "2025-11-06 04:00", 42, [("girl084_suits", "芬妮-澄意"), ("girl133_suits", "瑟瑞斯-悠游")]),
-        [33] = new("3.3", "星耀天扉",   "2025-11-06 10:00", "2025-12-18 04:00", 42, [("girl231_suits", "米娅-星彩"), ("girl063_suits", "晴-霆光")]),
-        [34] = new("3.4", "镜中烬火",   "2025-12-18 10:00", "2026-01-29 04:00", 42, [("girl202_suits", "卜卜-灵鉴"), ("girl123_suits", "猫汐尔-莲驱")]),
-        [35] = new("3.5", "自往昔归还", "2026-01-29 10:00", "2026-03-12 04:00", 42, [("girl013_suits", "安卡希雅-时之重奏"), ("girl054_suits", "茉莉安-霄鹰")]),
-        [36] = new("3.6", "暖风拂境",   "2026-05-08 14:00", "2026-06-19 04:00", 42, [("girl241_suits", "胧嫣-瑞狐"), ("girl044_suits", "芙提雅-炬芯")]),
+        [1]  = new("1.1", "明灯新仪",   "2023-08-07 10:05", "2023-09-21 04:00", 45, [("girl142_suits", "辰星-云篆")], [
+            Mini("灯火照途明", "Lantern Walk")
+        ]),
+        [2]  = new("1.2", "迷雾之梦",   "2023-09-21 16:50", "2023-11-02 04:00", 42, [("girl062_suits", "晴-藏锋")], [
+            Mini("追光逐影", "Fogbound Exploration"),
+            Chal("永续联战", "Endless Battle", false)
+        ]),
+        [3]  = new("1.3", "翠星假日",   "2023-11-03 00:00", "2023-12-14 04:00", 42, [("girl122_suits", "猫汐尔-溯影")], [
+            Mini("环岛归墟", "Island Exploration"),
+            Mini("捞金派对", "Gold Rush Party")
+        ]),
+        [4]  = new("1.4", "雪境危途",   "2023-12-14 16:50", "2024-01-18 04:00", 35, [("girl171_suits", "苔丝-魔术师")], [
+            Chal("永续联战", "Endless Battle", false)
+        ]),
+        [5]  = new("1.5", "缭乱舞曲",   "2024-01-18 16:50", "2024-03-07 04:00", 49, [("girl151_suits", "凯茜娅-蓝闪")], [
+            Mini("悖论迷宫", "Paradoxical Labyrinth"),
+            Chal("永续联战", "Endless Battle", false)
+        ]),
+        [6]  = new("1.6", "尽灼天幕",   "2024-03-07 16:50", "2024-04-18 04:00", 42, [("girl161_suits", "伊切尔-豹豹")], [
+            Chal("绝地防线", "Defense Line Zero", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [7]  = new("1.7", "素影遗痕",   "2024-04-18 16:50", "2024-05-30 04:00", 42, [("girl072_suits", "琴诺-悖谬"), ("girl112_suits", "恩雅-羽蜕")], [
+            Mini("新星开拓", "Star Master"),
+            Mini("悖论迷宫 · 多维解集", "Paradoxical Labyrinth"),
+            Chal("永续联战", "Endless Battle", false)
+        ]),
+        [8]  = new("1.8", "幻现幻归",   "2024-05-30 16:50", "2024-07-11 04:00", 42, [("girl132_suits", "瑟瑞斯-瞬刻")], [
+            Chal("绝地防线", "Defense Line Zero", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [9]  = new("2.0", "空都演绎",   "2024-07-11 10:00", "2024-08-22 04:00", 42, [("girl023_suits", "里芙-无限之视"), ("girl083_suits", "芬妮-辉耀")], [
+            Mini("新星开拓", "Star Master"),
+            Mini("心动派对", "Heartbeat Party"),
+            Mini("悖论迷宫 · 多维解集", "Paradoxical Labyrinth"),
+            Chal("火线突击", "Torrent of Fire", false),
+            Chal("永续联战", "Endless Battle", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [10] = new("2.1", "极夜行动",   "2024-08-22 16:50", "2024-09-26 04:00", 35, [("girl181_suits", "薇蒂雅-龙舌兰")], [
+            Chal("绝地防线", "Defense Line Zero", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [11] = new("2.2", "碧水暇日",   "2024-09-26 10:00", "2024-11-07 04:00", 42, [("girl152_suits", "凯茜娅-朝翼"), ("girl053_suits", "茉莉安-幽潮")], [
+            Mini("海姆向前冲", "Heimdall Dash"),
+            Mini("悖论迷宫 · 思维深潜", "Paradoxical Labyrinth"),
+            Chal("禁区协议", "Forbidden Zone Protocol", false),
+            Chal("永续联战", "Endless Battle", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [23] = new("2.3", "漠北寻风",   "2024-11-07 16:50", "2024-12-19 04:00", 42, [("girl043_suits", "芙提雅-驰掣")], [
+            Mini("蜃梦笔谈", "Spectral Fantasies"),
+            Mini("七日派对", "Seven-Day Party"),
+            Chal("火线突击", "Torrent of Fire", false),
+            Chal("绝地防线", "Defense Line Zero", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [24] = new("2.4", "洄纠暗流",   "2024-12-19 16:50", "2025-01-23 04:00", 35, [("girl201_suits", "卜卜-小天师")], [
+            Chal("噬神斗场", "God-Eater Arena"),
+            Mini("心意寄语", "Heartfelt Messages"),
+            Mini("七日派对", "Seven-Day Party"),
+            Chal("禁区协议", "Forbidden Zone Protocol", false),
+            Chal("永续联战", "Endless Battle", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [25] = new("2.5", "夙圆心行",   "2025-01-23 10:00", "2025-03-06 04:00", 42, [("girl143_suits", "辰星-琼弦"), ("girl103_suits", "肴-夜天光")], [
+            Chal("异星守护", "Alien Defense"),
+            Mini("心动水弹", "Water Bomb Party"),
+            Mini("悖论迷宫 · 验证战场", "Paradoxical Labyrinth"),
+            Mini("新星开拓 · 钓鱼大赛", "Star Master: Fishing"),
+            Mini("海姆向前冲", "Heimdall Dash"),
+            Chal("噬神斗场", "God-Eater Arena"),
+            Chal("绝地防线", "Defense Line Zero", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [26] = new("2.6", "荒城栖花",   "2025-03-06 16:50", "2025-04-17 04:00", 42, [("girl113_suits", "恩雅-澜风")], [
+            Mini("蜃梦笔谈", "Spectral Fantasies"),
+            Mini("纷愿绮梦", "Dream Card"),
+            Mini("七日派对", "Seven-Day Party"),
+            Chal("噬神斗场", "God-Eater Arena"),
+            Chal("禁区协议", "Forbidden Zone Protocol", false),
+            Chal("永续联战", "Endless Battle", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [27] = new("2.7", "渊沉曙色",   "2025-04-17 11:00", "2025-05-29 04:00", 42, [("girl211_suits", "奈莉德-冥河代理人"), ("girl032_suits", "妮塔-悸响")], [
+            Mini("异绪消解", "Girl Rush"),
+            Mini("悖论迷宫 · 验证战场", "Paradoxical Labyrinth"),
+            Chal("异星守护", "Alien Defense"),
+            Mini("海姆向前冲", "Heimdall Dash"),
+            Chal("噬神斗场", "God-Eater Arena"),
+            Mini("怦然密语", "Secret Whispers", false),
+            Chal("绝地防线", "Defense Line Zero", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [28] = new("2.8", "罅隙轨迹",   "2025-05-29 16:50", "2025-07-10 04:00", 42, [("girl182_suits", "薇蒂雅-天鹅座")], [
+            Mini("蜃梦笔谈", "Spectral Fantasies"),
+            Mini("七日派对", "Seven-Day Party"),
+            Chal("噬神斗场", "God-Eater Arena"),
+            Chal("脉冲连袭", "Pulse Assault", false),
+            Chal("永续联战", "Endless Battle", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [30] = new("3.0", "合题诗篇",   "2025-07-10 10:00", "2025-08-21 04:00", 42, [("girl153_suits", "凯茜娅-狂诗"), ("girl172_suits", "苔丝-绮幻")], [
+            Mini("爆爆菜园", "Boom Garden"),
+            Mini("猜心对局", "Mind Game"),
+            Mini("新星开拓 · 蓝图岛", "Star Master: Blueprint Island"),
+            Mini("心意寄语", "Heartfelt Messages"),
+            Mini("悖论迷宫 · 验证战场", "Paradoxical Labyrinth"),
+            Mini("捞金派对", "Gold Rush Party"),
+            Chal("噬神斗场", "God-Eater Arena"),
+            Chal("禁区协议", "Forbidden Zone Protocol", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [31] = new("3.1", "逆光怒放",   "2025-08-21 16:00", "2025-09-25 04:00", 35, [("girl221_suits", "克罗瑞娜-绯月")], [
+            Mini("七日派对", "Seven-Day Party"),
+            Chal("噬神斗场", "God-Eater Arena"),
+            Chal("绝地防线", "Defense Line Zero", false),
+            Chal("永续联战", "Endless Battle", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [32] = new("3.2", "灿海假日",   "2025-09-25 10:00", "2025-11-06 04:00", 42, [("girl084_suits", "芬妮-澄意"), ("girl133_suits", "瑟瑞斯-悠游")], [
+            Mini("冰趣蜜弹", "Frosty Sweet Toss"),
+            Mini("绘梦沙盘", "Dream Sandbox"),
+            Mini("海姆优化作战", "Heimdall Optimization Ops"),
+            Chal("异星守护", "Alien Defense"),
+            Mini("悖论迷宫 · 验证战场", "Paradoxical Labyrinth"),
+            Mini("纷愿绮梦", "Dream Card"),
+            Chal("噬神斗场", "God-Eater Arena"),
+            Chal("激浪联航", "Wave Co-op", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [33] = new("3.3", "星耀天扉",   "2025-11-06 10:00", "2025-12-18 04:00", 42, [("girl231_suits", "米娅-星彩"), ("girl063_suits", "晴-霆光")], [
+            Chal("乐土之扉", "Gate of Elysium"),
+            Chal("噬神斗场", "God-Eater Arena"),
+            Chal("联合清剿", "Joint Purge", false),
+            Chal("脉冲连袭", "Pulse Assault", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [34] = new("3.4", "镜中烬火",   "2025-12-18 10:00", "2026-01-29 04:00", 42, [("girl202_suits", "卜卜-灵鉴"), ("girl123_suits", "猫汐尔-莲驱")], [
+            Chal("冬日接力战", "Winter Relay"),
+            Mini("爆爆菜园", "Boom Garden"),
+            Mini("星祈心愿", "Star Wish"),
+            Mini("悖论迷宫", "Paradoxical Labyrinth"),
+            Mini("海姆优化作战", "Heimdall Optimization Ops"),
+            Chal("绝地防线", "Defense Line Zero", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [35] = new("3.5", "自往昔归还", "2026-01-29 10:00", "2026-03-12 04:00", 42, [("girl013_suits", "安卡希雅-时之重奏"), ("girl054_suits", "茉莉安-霄鹰")], [
+            Mini("推币大赢家", "Coin Pusher"),
+            Chal("进击行动", "Assault Ops"),
+            Mini("多诺-巅峰对决", "Dono Duel"),
+            Mini("海姆优化作战", "Heimdall Optimization Ops"),
+            Chal("异星守护", "Alien Defense"),
+            Mini("心意寄语", "Heartfelt Messages"),
+            Mini("纷愿绮梦", "Dream Card"),
+            Chal("噬神斗场", "God-Eater Arena"),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
+        [36] = new("3.6", "暖风拂境",   "2026-05-08 14:00", "2026-06-19 04:00", 42, [("girl241_suits", "胧嫣-瑞狐"), ("girl044_suits", "芙提雅-炬芯")], [
+            Mini("海姆大潜行", "Heimdall Stealth"),
+            Mini("七日派对", "Seven-Day Party"),
+            Chal("噬神斗场", "God-Eater Arena"),
+            Chal("激浪联航", "Wave Co-op", false),
+            Chal("联合清剿", "Joint Purge", false),
+            Chal("勇者游戏", "Hero Games", false)
+        ]),
     };
 
     private static readonly string[] WatchedFiles =
@@ -354,6 +509,14 @@ public static class ReplayCatalog
             var endUnix = versionMeta != null ? ToIsoUnix(versionMeta.EndUtc8) : ToUnix(row.End);
             var durationDays = versionMeta?.DurationDays ?? (startUnix > 0 && endUnix > startUnix ? (int)Math.Round((endUnix - startUnix) / 86400.0) : 0);
 
+            var isRetired = DlcEraPolicy.IsRetired(row.Id);
+            var useZh = lang.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            var modes = versionMeta != null
+                ? versionMeta.Modes
+                    .Select(m => new ReplayMode(useZh ? m.Zh : m.En, m.Category, !isRetired && m.Playable))
+                    .ToList()
+                : [];
+
             eras.Add(new ReplayEra(
                 row.Id,
                 versionMeta?.Version ?? "",
@@ -371,8 +534,9 @@ public static class ReplayCatalog
                 durationDays,
                 row.Members.Count,
                 ImageFile(root, row.Id) != null,
-                DlcEraPolicy.IsRetired(row.Id),
-                characters));
+                isRetired,
+                characters,
+                modes));
 
             if (row.Trials.Count > 0)
                 released = Math.Max(released, row.Trials.Max(trial => trial.Number));

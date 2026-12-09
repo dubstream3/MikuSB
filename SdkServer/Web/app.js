@@ -129,13 +129,20 @@ const STRINGS = {
     'replay.same': '该期已在服务中。',
     'replay.mainUi': '主界面',
     'replay.window': '时间窗',
-    'replay.filter': '筛选期号 / 名称 / 角色',
+    'replay.filter': '筛选期号 / 名称 / 角色 / 玩法',
     'replay.save': '写入 Config.json（重启后保留）',
     'replay.off': '取消复刻',
     'replay.hint': '点卡片即切换该期；勾选则同时写进配置文件，不勾只影响本次运行。',
     'replay.inUse': '在用',
     'replay.era': '第 {0} 期',
     'replay.castCount': '{0} 角色 · {1} 套皮肤',
+    'replay.modeCount': '{0} 玩法 · {1} 可玩',
+    'replay.modes': '独立玩法',
+    'replay.modePlayable': '可玩',
+    'replay.modeUnplayable': '不可玩',
+    'replay.modeCat.minigame': '趣味/探索',
+    'replay.modeCat.challenge': '联机/挑战',
+    'replay.noModes': '该期未收录独立玩法',
     'replay.cast': '涉及角色与皮肤',
     'replay.skinTitle': '皮肤',
     'replay.noMatch': '没有匹配的期号',
@@ -267,13 +274,20 @@ const STRINGS = {
     'replay.same': 'That era is already being served.',
     'replay.mainUi': 'Main UI',
     'replay.window': 'Window',
-    'replay.filter': 'Filter era / name / character',
+    'replay.filter': 'Filter era / name / character / mode',
     'replay.save': 'Write to Config.json (survives restart)',
     'replay.off': 'Stop replay',
     'replay.hint': 'Click a card to switch to that era; tick the box to persist it into the config file.',
     'replay.inUse': 'active',
     'replay.era': 'Era {0}',
     'replay.castCount': '{0} characters · {1} outfits',
+    'replay.modeCount': '{0} modes · {1} playable',
+    'replay.modes': 'Standalone modes',
+    'replay.modePlayable': 'Playable',
+    'replay.modeUnplayable': 'Unplayable',
+    'replay.modeCat.minigame': 'Mode',
+    'replay.modeCat.challenge': 'Co-op/Challenge',
+    'replay.noModes': 'No standalone modes listed for this era',
     'replay.cast': 'Characters and outfits',
     'replay.skinTitle': 'outfit',
     'replay.noMatch': 'No era matches',
@@ -405,13 +419,20 @@ const STRINGS = {
     'replay.same': '該期已在服務中。',
     'replay.mainUi': '主介面',
     'replay.window': '時間窗',
-    'replay.filter': '篩選期號 / 名稱 / 角色',
+    'replay.filter': '篩選期號 / 名稱 / 角色 / 玩法',
     'replay.save': '寫入 Config.json（重新啟動後保留）',
     'replay.off': '取消復刻',
     'replay.hint': '點卡片即切換該期；勾選則同時寫入設定檔，不勾只影響本次執行。',
     'replay.inUse': '使用中',
     'replay.era': '第 {0} 期',
     'replay.castCount': '{0} 角色 · {1} 套時裝',
+    'replay.modeCount': '{0} 玩法 · {1} 可玩',
+    'replay.modes': '獨立玩法',
+    'replay.modePlayable': '可玩',
+    'replay.modeUnplayable': '不可玩',
+    'replay.modeCat.minigame': '趣味/探索',
+    'replay.modeCat.challenge': '聯機/挑戰',
+    'replay.noModes': '該期未收錄獨立玩法',
     'replay.cast': '涉及角色與時裝',
     'replay.skinTitle': '時裝',
     'replay.noMatch': '沒有符合的期號',
@@ -543,13 +564,20 @@ const STRINGS = {
     'replay.same': 'その期はすでに配信中です。',
     'replay.mainUi': 'メイン UI',
     'replay.window': '期間',
-    'replay.filter': '期 / 名前 / キャラクターで絞り込み',
+    'replay.filter': '期 / 名前 / キャラクター / モードで絞り込み',
     'replay.save': 'Config.json に書き込む（再起動後も維持）',
     'replay.off': '復刻を解除',
     'replay.hint': 'カードをクリックするとその期に切り替わります。チェックすると設定ファイルにも書き込まれ、外すと今回の実行だけに適用されます。',
     'replay.inUse': '適用中',
     'replay.era': '第 {0} 期',
     'replay.castCount': '{0} キャラ · {1} 衣装',
+    'replay.modeCount': '{0} モード · {1} プレイ可',
+    'replay.modes': '独立モード',
+    'replay.modePlayable': 'プレイ可',
+    'replay.modeUnplayable': '未対応',
+    'replay.modeCat.minigame': '探索/ミニゲーム',
+    'replay.modeCat.challenge': 'マルチ/挑戦',
+    'replay.noModes': 'この期の独立モードはありません',
     'replay.cast': '登場キャラクターと衣装',
     'replay.skinTitle': '衣装',
     'replay.noMatch': '一致する期がありません',
@@ -681,13 +709,20 @@ const STRINGS = {
     'replay.same': '해당 기간은 이미 적용 중입니다.',
     'replay.mainUi': '메인 UI',
     'replay.window': '기간',
-    'replay.filter': '기간 / 이름 / 캐릭터 필터',
+    'replay.filter': '기간 / 이름 / 캐릭터 / 모드 필터',
     'replay.save': 'Config.json에 기록 (재시작 후 유지)',
     'replay.off': '복각 해제',
     'replay.hint': '카드를 클릭하면 해당 기간으로 전환됩니다. 체크하면 설정 파일에도 기록되고, 해제하면 이번 실행에만 적용됩니다.',
     'replay.inUse': '사용 중',
     'replay.era': '{0}기',
     'replay.castCount': '캐릭터 {0}명 · 스킨 {1}벌',
+    'replay.modeCount': '모드 {0}개 · 플레이 가능 {1}',
+    'replay.modes': '독립 모드',
+    'replay.modePlayable': '플레이 가능',
+    'replay.modeUnplayable': '플레이 불가',
+    'replay.modeCat.minigame': '탐색/미니게임',
+    'replay.modeCat.challenge': '협동/도전',
+    'replay.noModes': '이 기간에 등록된 독립 모드가 없습니다',
     'replay.cast': '등장 캐릭터와 스킨',
     'replay.skinTitle': '스킨',
     'replay.noMatch': '일치하는 기간이 없습니다',
@@ -3328,6 +3363,7 @@ async function renderReplay() {
     if (!needle) return true;
     const haystack = [era.id, era.version ? ('v' + era.version + ' ' + era.version) : '', era.name || '']
       .concat((era.characters || []).map((chara) => (chara.name || '') + ' ' + (chara.skin || '')))
+      .concat((era.modes || []).map((m) => m.name || ''))
       .join(' ')
       .toLowerCase();
     return haystack.indexOf(needle) !== -1;
@@ -3378,11 +3414,33 @@ async function renderReplay() {
       ? '<div class="callout info" style="margin-top:8px;"><span>' + esc(t('replay.retired.tip', era.id)) + '</span><a class="link-btn" href="#/mods">' + esc(t('replay.retired.gotoMods')) + '</a></div>'
       : '';
     const daysText = era.duration_days ? ' · ' + t('replay.days', era.duration_days) : '';
+    const modes = era.modes || [];
+    const playableCount = modes.filter((m) => m.playable).length;
+    const modeSection = `
+      <div class="modes-block">
+        <div class="modes-head">
+          <span class="modes-title">${esc(t('replay.modes'))}</span>
+          <span class="muted small">${esc(t('replay.modeCount', modes.length, playableCount))}</span>
+        </div>
+        ${modes.length
+          ? '<div class="mode-list">' +
+            modes
+              .map((m) => {
+                const statusClass = m.playable ? 'playable' : 'unplayable';
+                const statusText = t(m.playable ? 'replay.modePlayable' : 'replay.modeUnplayable');
+                const catText = t('replay.modeCat.' + (m.category || 'minigame'));
+                return `<span class="mode-chip ${statusClass}"><span class="mode-name">${esc(m.name)}</span><span class="mode-cat">${esc(catText)}</span><span class="mode-status ${statusClass}">${esc(statusText)}</span></span>`;
+              })
+              .join('') +
+            '</div>'
+          : '<p class="note">' + esc(t('replay.noModes')) + '</p>'}
+      </div>`;
 
     detail.innerHTML = `
       <h3 class="section">${esc(eraTitle(era))}</h3>
       <div class="sub">${esc(t('replay.castCount', groups.length, cast.length))} · ${esc(formatRange(era.start_unix, era.end_unix))}${esc(daysText)}</div>
       ${retiredHint}
+      ${modeSection}
       ${body}
     `;
   };
@@ -3417,6 +3475,11 @@ async function renderReplay() {
             const characters = new Set(cast.map((chara) => chara.number)).size;
             const verBadge = era.version ? '<span class="era-ver">v' + esc(era.version) + '</span>' : '';
             const daysBadge = era.duration_days ? ' · ' + esc(t('replay.days', era.duration_days)) : '';
+            const modes = era.modes || [];
+            const playableCount = modes.filter((m) => m.playable).length;
+            const modeLine = modes.length
+              ? '<div class="era-modes">' + esc(t('replay.modeCount', modes.length, playableCount)) + '</div>'
+              : '';
             return `
               <button class="era-card${active ? ' active' : ''}${selected ? ' selected' : ''}${era.retired ? ' retired' : ''}" data-era="${esc(era.id)}"${era.retired ? ' data-retired="1"' : ''}>
                 <span class="era-thumb${era.has_image ? '' : ' empty'}" data-img="${esc(era.id)}"></span>
@@ -3428,6 +3491,7 @@ async function renderReplay() {
                 <div class="era-name">${esc(era.name || '')}</div>
                 <div class="era-win">${esc(formatRange(era.start_unix, era.end_unix))}${daysBadge}</div>
                 <div class="era-count">${esc(t('replay.castCount', characters, cast.length))}</div>
+                ${modeLine}
               </button>`;
           })
           .join('')

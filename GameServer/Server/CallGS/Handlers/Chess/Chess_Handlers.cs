@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using MikuSB.Data;
+using MikuSB.Database;
 using MikuSB.GameServer.Game.Chess;
 using MikuSB.Proto;
 using MikuSB.Util;
@@ -81,11 +82,21 @@ public class ChessLogic_EnterMap : CallGSHandler<ChessEnterMapParam>
 {
     protected override Task<CallGSResult> HandleAsync(CallGSContext context, ChessEnterMapParam request)
     {
+        var player = context.Connection.Player;
+        NtfSyncPlayer? sync = null;
+        if (player != null && player.Attributes.GetValue(AttrIds.Chess.Gid, AttrIds.Chess.OperationFinishSid) == 0)
+        {
+            sync = new NtfSyncPlayer();
+            var attr = player.Attributes.Set(AttrIds.Chess.Gid, AttrIds.Chess.OperationFinishSid, 1);
+            player.Attributes.SyncTo(sync, attr);
+            DatabaseHelper.SaveDatabaseType(player.Data);
+        }
+
         return Task.FromResult(CallGSResult.Ok(new JsonObject
         {
             ["nId"] = request.Id,
             ["nMapId"] = request.MapId
-        }));
+        }, sync));
     }
 }
 
@@ -115,11 +126,87 @@ public class Chess_LevelFail : CallGSHandler
 
 // Fire-and-forget map save notification sent by ChessData:C2S_OnMapSave (ChessData.lua:578);
 // board state itself is already persisted via SetStrAttribute, and there is no s2c.Register.
+// Also mark each saved mapId as entered in (12, 2) so map intro/new flags stay persisted.
 [CallGSApi("chess.apply_on_map_save")]
-public class Chess_ApplyOnMapSave : CallGSHandler
+public class Chess_ApplyOnMapSave : CallGSHandler<ChessOnMapSaveParam>
+{
+    protected override async Task<CallGSResult> HandleAsync(CallGSContext context, ChessOnMapSaveParam request)
+    {
+        var player = context.Connection.Player;
+        if (player != null && request.MapIds != null)
+        {
+            var sync = new NtfSyncPlayer();
+            var dirty = false;
+            foreach (var node in request.MapIds)
+            {
+                if (node is JsonValue val && val.TryGetValue(out uint mapId) && mapId > 0 && !ChessActivityService.IsMapEntered(player, mapId))
+                {
+                    ChessActivityService.SetMapEntered(player, mapId, sync);
+                    dirty = true;
+                }
+            }
+
+            if (dirty)
+            {
+                DatabaseHelper.SaveDatabaseType(player.Data);
+                await player.SendPacket(CmdIds.NtfSyncAttr, sync);
+            }
+        }
+
+        return CallGSResult.NoResponse();
+    }
+}
+
+// ChessData:SetMapComplete (ChessData.lua:519): no s2c.Register, persist map entered flag.
+[CallGSApi("chess.apply_map_complete")]
+public class Chess_ApplyMapComplete : CallGSHandler<ChessMapCompleteParam>
+{
+    protected override async Task<CallGSResult> HandleAsync(CallGSContext context, ChessMapCompleteParam request)
+    {
+        var player = context.Connection.Player;
+        if (player != null && request.MapId > 0 && !ChessActivityService.IsMapEntered(player, request.MapId))
+        {
+            var sync = new NtfSyncPlayer();
+            ChessActivityService.SetMapEntered(player, request.MapId, sync);
+            DatabaseHelper.SaveDatabaseType(player.Data);
+            await player.SendPacket(CmdIds.NtfSyncAttr, sync);
+        }
+
+        return CallGSResult.NoResponse();
+    }
+}
+
+// ChessData:SetReward (ChessData.lua:483-501): request is "chess.apply_get_reward" while the
+// client listens on "chess.get_reward_callback" and invokes ChessData.SetRewardCallback().
+[CallGSApi("chess.apply_get_reward")]
+public class Chess_ApplyGetReward : CallGSHandler
+{
+    protected override Task<CallGSResult> HandleAsync(CallGSContext context, string param) =>
+        Task.FromResult(CallGSResult.Ok(new JsonArray(), api: "chess.get_reward_callback"));
+}
+
+// Telemetry log from ChessClient:WriteOperationLog (ChessClient.lua:561); no s2c.Register.
+[CallGSApi("chess.client_operation_log")]
+public class Chess_ClientOperationLog : CallGSHandler
 {
     protected override Task<CallGSResult> HandleAsync(CallGSContext context, string param) =>
         Task.FromResult(CallGSResult.NoResponse());
+}
+
+public sealed class ChessOnMapSaveParam
+{
+    [JsonPropertyName("tbMapId")] public JsonArray? MapIds { get; set; }
+    [JsonPropertyName("activityId")] public uint ActivityId { get; set; }
+    [JsonPropertyName("activityType")] public uint ActivityType { get; set; }
+    [JsonPropertyName("moduleName")] public string? ModuleName { get; set; }
+}
+
+public sealed class ChessMapCompleteParam
+{
+    [JsonPropertyName("activityId")] public uint ActivityId { get; set; }
+    [JsonPropertyName("activityType")] public uint ActivityType { get; set; }
+    [JsonPropertyName("mapId")] public uint MapId { get; set; }
+    [JsonPropertyName("QuitGame")] public JsonNode? QuitGame { get; set; }
 }
 
 public sealed class ChessFormationParam

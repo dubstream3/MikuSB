@@ -175,6 +175,37 @@ public static class RogueService
             player.Attributes.SyncTo(sync, attr);
     }
 
+    // (25,3) holds { "<guid>_P": { RoleID, nGot, nCurHP, nIsDead } } for every usable card
+    // (Rogue.lua:410-416, 709-726). Leaving it empty makes RogueLogic.GetAllCharacter() return {}
+    // and crashes uw_dlcrogue_roleselect on nil pRole.
+    public static void EnsureRoleInfo(PlayerInstance player, NtfSyncPlayer? sync, bool resetHealth = false)
+    {
+        var characters = player.CharacterManager?.CharacterData.Characters;
+        if (characters == null || characters.Count == 0)
+            return;
+
+        var roles = resetHealth ? new JsonObject() : ReadObject(player, AttrIds.Rogue.RoleInfoSid);
+        var changed = resetHealth;
+        foreach (var character in characters)
+        {
+            var key = $"{character.Guid}_P";
+            if (!resetHealth && roles[key] is JsonObject existing && AsUInt(existing["RoleID"]) == character.Guid)
+                continue;
+
+            roles[key] = new JsonObject
+            {
+                ["RoleID"] = character.Guid,
+                ["nGot"] = 1,
+                ["nCurHP"] = 100,
+                ["nIsDead"] = 0
+            };
+            changed = true;
+        }
+
+        if (changed)
+            Write(player, AttrIds.Rogue.RoleInfoSid, roles, sync);
+    }
+
     public static (RogueActivityExcel Act, JsonObject BaseInfo)? EnsureStarted(PlayerInstance player, NtfSyncPlayer? sync)
     {
         var act = SelectActivity(DateTime.Now);
@@ -189,6 +220,7 @@ public static class RogueService
             Write(player, AttrIds.Rogue.BaseInfoSid, baseInfo, sync);
         }
 
+        EnsureRoleInfo(player, sync, resetHealth: false);
         SeedOpenStory(player, act, sync);
         return (act, baseInfo);
     }
@@ -401,7 +433,7 @@ public static class RogueService
             return;
 
         Write(player, AttrIds.Rogue.PathInfoSid, new JsonObject(), sync);
-        Write(player, AttrIds.Rogue.RoleInfoSid, new JsonObject(), sync);
+        EnsureRoleInfo(player, sync, resetHealth: true);
         Write(player, AttrIds.Rogue.BuffInfoSid, new JsonArray(), sync);
         Write(player, AttrIds.Rogue.ShopGoodsListSid, new JsonObject(), sync);
         Write(player, AttrIds.Rogue.BuyListSid, new JsonArray(), sync);

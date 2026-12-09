@@ -966,9 +966,6 @@ public static class DlcClientPatches
         end
         return mode
         end
-        .. [==[ raw9626=]==] .. tostring(oldGet(9626))
-        .. [==[ raw9633=]==] .. tostring(oldGet(9633))
-        .. [==[ fixed9626=]==] .. tostring(PartyLogic.GetMapMode(9626)))
         end
         mikumodefix()
         """;
@@ -1625,6 +1622,31 @@ public static class DlcClientPatches
         end
         end
         end
+        local function chesscamerafix()
+        if not ChessClient or type(ChessClient.GotoRegion) ~= [[function]] or ChessClient.bMikuChessCamFix then return end
+        ChessClient.bMikuChessCamFix = true
+        local oldGoto = ChessClient.GotoRegion
+        ChessClient.GotoRegion = function(self, regionId, tbParam)
+        local r = oldGoto(self, regionId, tbParam)
+        if regionId and ChessRuntimeHandler and type(ChessRuntimeHandler.GetRegionData) == [[function]] then
+        local tbRegion = ChessRuntimeHandler:GetRegionData(regionId)
+        local cf = self and self.gameMode and self.gameMode.CameraFollow
+        if tbRegion and cf then
+        if type(cf.RefreshCameraRange) == [[function]] then
+        local minP = ChessRuntimeHandler:GetRegionMinPos(tbRegion)
+        local maxP = ChessRuntimeHandler:GetRegionMaxPos(tbRegion)
+        if minP and maxP then
+        pcall(function() cf:RefreshCameraRange(minP, maxP) end)
+        end
+        end
+        if type(cf.OnZoomChange) == [[function]] then
+        pcall(function() cf:OnZoomChange(800) end)
+        end
+        end
+        end
+        return r
+        end
+        end
         -- GetCurMainUI() delegates to GetTimeConf(), which prefers the act attribute and otherwise picks the first row
         -- whose window is open, so a switch can still hand back the prior era row before the act
         -- attribute is rewritten. dstamp() fixes the row for the era; this makes the accessor return
@@ -1724,6 +1746,98 @@ public static class DlcClientPatches
         if ok1 then wrapOnOpen(c1) end
         local ok3, c3 = pcall(require, [[UMG.Dlc3.umg_dlc3_story]])
         if ok3 then wrapOnOpen(c3) end
+        end
+        local function dlc3storyfix()
+        local function patchLvl(cls)
+        if type(cls) ~= [[table]] or type(cls.Set) ~= [[function]] or cls.bMikuDlc3SlotFix then return end
+        cls.bMikuDlc3SlotFix = true
+        local oldSet = cls.Set
+        cls.Set = function(self, tbInfo, fClickFun)
+        local r = oldSet(self, tbInfo, fClickFun)
+        local used = {}
+        local tbLevel = type(tbInfo) == [[table]] and tbInfo.tbLevelBranch
+        if type(tbLevel) == [[table]] then
+        for _, lv in pairs(tbLevel) do
+        if type(lv) == [[table]] then
+        for _ in pairs(lv) do table.insert(used, 1) end
+        elseif type(lv) == [[number]] then
+        table.insert(used, 1)
+        end
+        end
+        end
+        local nUsed = #used
+        if nUsed ~= 0 and type(self.tbWidgetName) == [[table]] then
+        for i = 1, 23 do
+        if math.max(i, nUsed) == i and i ~= nUsed then
+        local w = self.tbWidgetName[i]
+        if w then WidgetUtils.Collapsed(w) end
+        end
+        end
+        end
+        return r
+        end
+        end
+        local function patchInfo(cls)
+        if type(cls) ~= [[table]] or type(cls.Show) ~= [[function]] or cls.bMikuDlc3InfoFix then return end
+        cls.bMikuDlc3InfoFix = true
+        local oldShow = cls.Show
+        cls.Show = function(self, tbCfg, funcOnline, funcReturn)
+        local r = oldShow(self, tbCfg, funcOnline, funcReturn)
+        if Launch and Launch.GetType and LaunchType and Launch.GetType() == LaunchType.DLC3_CHAPTER
+        and type(tbCfg) == [[table]] and tbCfg.nType ~= (ChapterLevelType and ChapterLevelType.PLOT or 2)
+        and DLC_Chapter and DLC_Chapter.GetChapterID and DLC_Chapter.GetChapterID() == 4 then
+        local sInfo = DLC_Chapter.GetLevelStarCfg and DLC_Chapter.GetLevelStarCfg(tbCfg.nID)
+        if type(sInfo) == [[string]] and sInfo ~= [[]] and self.Conditions then
+        if self.PanelDesc then WidgetUtils.Collapsed(self.PanelDesc) end
+        if self.ColorDes then WidgetUtils.Collapsed(self.ColorDes) end
+        if self.PanelMiddle then WidgetUtils.SelfHitTestInvisible(self.PanelMiddle) end
+        WidgetUtils.SelfHitTestInvisible(self.Conditions)
+        local ArrayPro = UE4.ULevelStarTaskManager.GetInfoByCondition(sInfo)
+        for i = 1, self.Conditions:GetChildrenCount() do
+        WidgetUtils.Collapsed(self.Conditions:GetChildAt(i - 1))
+        end
+        local tbStarInfo = tbCfg.DidGotStars and tbCfg:DidGotStars() or {}
+        for i = 1, ArrayPro:Length() do
+        local pItem = self.Conditions:GetChildAt(i - 1)
+        if pItem then
+        local pPro = ArrayPro:Get(i)
+        pItem:SetInfo(pPro.Description, tbStarInfo[i - 1])
+        WidgetUtils.SelfHitTestInvisible(pItem)
+        end
+        end
+        end
+        end
+        return r
+        end
+        end
+        local function patchCommon(cls)
+        if type(cls) ~= [[table]] or type(cls.SetLockState) ~= [[function]] or cls.bMikuDlc3StarFix then return end
+        cls.bMikuDlc3StarFix = true
+        local oldLock = cls.SetLockState
+        cls.SetLockState = function(self, bLock)
+        local r = oldLock(self, bLock)
+        if not bLock and DLC_Chapter and DLC_Chapter.GetChapterID and DLC_Chapter.GetChapterID() == 4
+        and self.StarNode and self.tbCfg then
+        self.StarNode:Set(self.tbCfg)
+        WidgetUtils.Visible(self.StarNode)
+        end
+        return r
+        end
+        end
+        for k, v in pairs(package.loaded) do
+        if type(k) == [[string]] then
+        local lk = string.lower(k)
+        if string.find(lk, [[uw_dlc3_levelinfo]], 1, true) then patchInfo(v)
+        elseif string.find(lk, [[uw_dlc3_level_common]], 1, true) then patchCommon(v)
+        elseif string.find(lk, [[uw_dlc3_level]], 1, true) and not string.find(lk, [[_plot]], 1, true) and not string.find(lk, [[_elite]], 1, true) then patchLvl(v) end
+        end
+        end
+        local okL, cL = pcall(require, [[UMG.Dlc3.Widgets.uw_dlc3_level]])
+        if okL then patchLvl(cL) end
+        local okI, cI = pcall(require, [[UMG.Dlc3.Widgets.uw_dlc3_levelinfo]])
+        if okI then patchInfo(cI) end
+        local okC, cC = pcall(require, [[UMG.Dlc3.Widgets.uw_dlc3_level_common]])
+        if okC then patchCommon(cC) end
         end
         local function rgstamp()
         if not RogueLogic or type(RogueLogic.tbActivitiesCfg) ~= [[table]] then return end
@@ -1826,11 +1940,11 @@ public static class DlcClientPatches
         local function dzmapfix()
         local function ensureDzWorldAndCfg(self)
         if not DarkZoneClient or not DarkZoneConfig then return end
-        if (not DarkZoneClient.WorldName or DarkZoneClient.WorldName == [[ow_test]]) and type(DarkZoneClient.SetWorldName) == [[function]] then
+        if type(DarkZoneClient.SetWorldName) == [[function]] then
         pcall(DarkZoneClient.SetWorldName)
         end
         local wn = DarkZoneClient.WorldName
-        if not wn then return end
+        if not wn or wn == [[]] then return end
         DarkZoneConfig.tbConfig = DarkZoneConfig.tbConfig or {}
         if not DarkZoneConfig.tbMapDef then
         pcall(function() DarkZoneConfig:LoadPointTypeDefine() end)
@@ -1842,8 +1956,8 @@ public static class DlcClientPatches
         end
         local wc = DarkZoneConfig.tbConfig[wn]
         if type(wc) == [[table]] then
-        if not DarkZoneConfig.LTPoint then DarkZoneConfig.LTPoint = wc.LTPoint end
-        if not DarkZoneConfig.RBPoint then DarkZoneConfig.RBPoint = wc.RBPoint end
+        if wc.LTPoint then DarkZoneConfig.LTPoint = wc.LTPoint end
+        if wc.RBPoint then DarkZoneConfig.RBPoint = wc.RBPoint end
         end
         if type(DarkZoneConfig.GetMapDef) == [[function]] then
         local cfg = DarkZoneConfig:GetMapDef(wn)
@@ -1875,6 +1989,7 @@ public static class DlcClientPatches
         local function runDzInit(self, tbParam)
         self.tbMapLevelPiece = self.tbMapLevelPiece or {}
         self.tbAreaItems = self.tbAreaItems or {}
+        self.mikuLastTipScale = nil
         ensureDzWorldAndCfg(self)
         return self:DarkZoneInit(tbParam)
         end
@@ -1895,6 +2010,42 @@ public static class DlcClientPatches
         end
         if type(oldOnInit) == [[function]] then
         return oldOnInit(self, tbParam)
+        end
+        end
+        if type(cls.UpdateTipPosition) == [[function]] then
+        local oldUpdTips = cls.UpdateTipPosition
+        cls.UpdateTipPosition = function(self, bInit)
+        if Launch and type(Launch.GetType) == [[function]] and LaunchType and Launch.GetType() == LaunchType.DARKZONE then
+        if not bInit and self.mikuLastTipScale == self.scale then
+        return
+        end
+        self.mikuLastTipScale = self.scale
+        end
+        return oldUpdTips(self, bInit)
+        end
+        end
+        if type(cls.Tick) == [[function]] then
+        local oldTick = cls.Tick
+        cls.Tick = function(self, geo, dt)
+        if self.mikuAnimLeft then
+        local rem = self.mikuAnimLeft - (dt or 0.016)
+        local dur = self.mikuAnimDur or 0.22
+        local clamped = math.max(0, rem)
+        local p = 1 - clamped / dur
+        local inv = 1 - p
+        local ease = 1 - inv * inv * inv
+        local sc = 0.94 - (0 - 0.06 * ease)
+        if self.SetRenderOpacity then self:SetRenderOpacity(ease) end
+        if self.SetRenderScale and UE4 and UE4.FVector2D then
+        self:SetRenderScale(UE4.FVector2D(sc, sc))
+        end
+        if clamped == 0 then
+        self.mikuAnimLeft = nil
+        else
+        self.mikuAnimLeft = clamped
+        end
+        end
+        return oldTick(self, geo, dt)
         end
         end
         end
@@ -1920,7 +2071,7 @@ public static class DlcClientPatches
         if ActorId and type(mapW.tbUsedTip) == [[table]] then
         mapW.tbUsedTip[ActorId] = widget
         end
-        if WidgetUtils and WidgetUtils.Collapsed then WidgetUtils.Collapsed(widget) end
+        if WidgetUtils and WidgetUtils.SelfHitTestInvisible then WidgetUtils.SelfHitTestInvisible(widget) end
         end
         return widget
         end
@@ -1929,6 +2080,52 @@ public static class DlcClientPatches
         cls.bMikuDzSmallMapFix = true
         if type(cls.AllocTipToSmall) ~= [[function]] then
         cls.AllocTipToSmall = allocSmallTip
+        end
+        if type(cls.Construct) == [[function]] then
+        local oldConstruct = cls.Construct
+        cls.Construct = function(self, ...)
+        ensureDzWorldAndCfg(nil)
+        local r = oldConstruct(self, ...)
+        self.client = self.Client
+        return r
+        end
+        end
+        local oldSmallInit = cls.OnInit
+        cls.OnInit = function(self, ...)
+        if not self.MapSize then
+        ensureDzWorldAndCfg(nil)
+        self.Client = Launch and type(Launch.GetClient) == [[function]] and Launch.GetClient()
+        self.client = self.Client
+        if self.Client and type(self.Client.GetMapDef) == [[function]] and type(self.Client.GetWorldBoundPoint) == [[function]] then
+        self.tbMapCfg = self.Client.GetMapDef()
+        self.LTPoint, self.RBPoint = self.Client.GetWorldBoundPoint()
+        if self.tbMapCfg and self.LTPoint and self.RBPoint and self.Map then
+        self.BigMapSize = self.tbMapCfg.MapSize
+        self.PieceNum = self.tbMapCfg.MapPieceNum
+        self.PieceSize = self.tbMapCfg.PieceSize
+        self.StartImg = self.tbMapCfg.ImgSmallMapStart
+        if UE4 and UE4.UWidgetLayoutLibrary then
+        self.PanelPointSlot = UE4.UWidgetLayoutLibrary.SlotAsCanvasSlot(self.Map.PanelPoint)
+        if self.PanelPointSlot and self.BigMapSize then
+        self.PanelPointSlot:SetSize(UE4.FVector2D(self.BigMapSize[1], self.BigMapSize[2]))
+        end
+        self.slotPanelPoints = UE4.UWidgetLayoutLibrary.SlotAsCanvasSlot(self.Map.PanelPoints)
+        if self.slotPanelPoints then self.PanelPointsSize = self.slotPanelPoints:GetSize() end
+        self.slotPanelPiece = UE4.UWidgetLayoutLibrary.SlotAsCanvasSlot(self.Map.PanelPiece)
+        self.slotPanelTarget = UE4.UWidgetLayoutLibrary.SlotAsCanvasSlot(self.Map.PanelTarget)
+        if self.slotPanelTarget then self.PanelTargetSize = self.slotPanelTarget:GetSize() end
+        end
+        self.gamePlayer = self.gamePlayer or self:GetOwningPlayer()
+        self.tbUsedTip = self.tbUsedTip or {}
+        self.tbUnusedBig = self.tbUnusedBig or {}
+        self.tbUnusedSmall = self.tbUnusedSmall or {}
+        if type(self.Client.UpdateLevel) == [[function]] then pcall(self.Client.UpdateLevel, self) end
+        if type(self.Client.CheckKeyMUsable) == [[function]] then pcall(self.Client.CheckKeyMUsable) end
+        if type(self.DoInit) == [[function]] then self:DoInit() end
+        end
+        end
+        end
+        if type(oldSmallInit) == [[function]] then return oldSmallInit(self, ...) end
         end
         end
         if DarkZoneClient and type(DarkZoneClient.UpdatePoints) == [[function]] and not DarkZoneClient.bMikuDzSmallPtsFix then
@@ -2002,6 +2199,14 @@ public static class DlcClientPatches
         if WidgetUtils and WidgetUtils.Collapsed then
         if self.Time then WidgetUtils.Collapsed(self.Time) end
         if self.Times then WidgetUtils.Collapsed(self.Times) end
+        end
+        if self.Map then
+        self.Map.mikuAnimDur = 0.22
+        self.Map.mikuAnimLeft = 0.22
+        if self.Map.SetRenderOpacity then self.Map:SetRenderOpacity(0) end
+        if self.Map.SetRenderScale and UE4 and UE4.FVector2D then
+        self.Map:SetRenderScale(UE4.FVector2D(0.94, 0.94))
+        end
         end
         end
         return r
@@ -2344,7 +2549,8 @@ public static class DlcClientPatches
         UI.Open = function(inName, ...)
         if type(inName) == [[string]] then
         local lname = string.lower(inName)
-        if lname == [[darkzonemap]] then dzmapfix()
+        if lname == [[darkzonemap]] or lname == [[dlc3bigmap]] or lname == [[fight]] then dzmapfix()
+        elseif lname == [[dlc3story]] then dlc3storyfix()
         elseif lname == [[rikidlc]] then dzrikifix()
         elseif lname == [[dungeonsdefend]] or lname == [[defensemaindlc1]] or lname == [[defensedifficulty]] then deflegacyui() end
         local _, a2 = ...
@@ -2459,11 +2665,13 @@ public static class DlcClientPatches
         defgate()
         dwhook()
         chessgridfix()
+        chesscamerafix()
         dzhook()
         obhook()
         rephook()
         chopenhook()
         d1storyhook()
+        dlc3storyfix()
         npclangfix()
         dzinteractfix()
         dzviewfix()
