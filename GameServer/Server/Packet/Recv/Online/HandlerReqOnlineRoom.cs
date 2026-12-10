@@ -27,12 +27,16 @@ public class HandlerReqOnlineRoom : Handler
 
     public override async Task OnHandle(Connection connection, byte[] data, ushort seqNo)
     {
+        connection.OnlineRoomGeneration++;
+        connection.OnlineRoomStarted = false;
+
         var values = OnlineRoomService.Varints(data);
         if (values.Count > 0 && values[0] != 0) connection.OnlineRoomId = values[0];
         if (values.Count > 1) connection.OnlineRoomTeamId = values[1];
 
+        var gen = connection.OnlineRoomGeneration;
         Logger.Info($"Online room requested: {data.Length} byte(s) [{Convert.ToHexString(data)}] -> " +
-                    $"onlineId={connection.OnlineRoomId} teamId={connection.OnlineRoomTeamId}.");
+                    $"onlineId={connection.OnlineRoomId} teamId={connection.OnlineRoomTeamId} gen={gen}.");
 
         await connection.SendPacket(CmdIds.RspOnlineRoom);
 
@@ -47,22 +51,25 @@ public class HandlerReqOnlineRoom : Handler
         await OnlineRoomService.ApplyOnlineLevel(connection);
 
         var autoStartSeconds = ConfigManager.Config.ServerOption.OnlineRoomAutoStartSeconds;
-        if (autoStartSeconds > 0) _ = AutoStartSoloRoomAsync(connection, autoStartSeconds);
+        if (autoStartSeconds > 0) _ = AutoStartSoloRoomAsync(connection, autoStartSeconds, gen);
     }
 
     /// <summary>
     /// Starts a one-player party room after <paramref name="seconds"/>, mirroring
     /// <see cref="HandlerReqOnlineRoomStart"/>: the client never sends 305 on its own when it is waiting
     /// for teammates, so without this the matchmaking spinner never ends. Anything that is not a plain
-    /// solo room (a LAN guest, a second member, an already started room) is left untouched.
+    /// solo room (a LAN guest, a second member, an already started room, or a stale room generation)
+    /// is left untouched.
     /// </summary>
-    private static async Task AutoStartSoloRoomAsync(Connection connection, int seconds)
+    private static async Task AutoStartSoloRoomAsync(Connection connection, int seconds, int gen)
     {
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(seconds));
 
-            if (connection.OnlineRoomStarted || connection.Player is null) return;
+            if (connection.OnlineRoomGeneration != gen || connection.OnlineRoomId == 0 ||
+                connection.OnlineRoomStarted || connection.Player is null)
+                return;
             if (OnlineRoomService.RoomMembers(connection).Count != 1) return;
 
             var decision = OnlineRoomService.DecideRoomAddress(connection, out var roomAddr);

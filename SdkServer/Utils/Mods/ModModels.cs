@@ -28,6 +28,15 @@ public sealed class ModSourceInfo
 /// an active download exists, and once filled in <see cref="ModOnlineDownloadService"/> fetches it
 /// through <see cref="MikuSB.Net.GitHubApi"/> with the full mirror list.
 /// </summary>
+public sealed class ModAssetChecksum
+{
+    [JsonPropertyName("size")]
+    public long Size { get; set; }
+
+    [JsonPropertyName("sha256")]
+    public string Sha256 { get; set; } = "";
+}
+
 public sealed class ModOnlineDownloadInfo
 {
     [JsonPropertyName("enabled")]
@@ -53,6 +62,12 @@ public sealed class ModOnlineDownloadInfo
 
     [JsonPropertyName("download_urls")]
     public List<string> DownloadUrls { get; set; } = [];
+
+    [JsonPropertyName("region_download_urls")]
+    public Dictionary<string, List<string>> RegionDownloadUrls { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    [JsonPropertyName("checksums")]
+    public Dictionary<string, ModAssetChecksum> Checksums { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     [JsonPropertyName("placeholder_note")]
     public string PlaceholderNote { get; set; } = "";
@@ -234,7 +249,9 @@ public sealed record ModFileView(
     int EntryCount,
     string MatchMethod,
     string ParseError,
-    IReadOnlyList<string> SamplePaths);
+    IReadOnlyList<string> SamplePaths,
+    bool ChecksumVerified = false,
+    bool ChecksumMismatch = false);
 
 public sealed record ModConflictView(
     string WithProjectId,
@@ -273,7 +290,8 @@ public sealed record ModProjectView(
     ModSourceInfo Source,
     ModOnlineStatusView Online,
     IReadOnlyList<ModFileView> Files,
-    IReadOnlyList<ModConflictView> Conflicts);
+    IReadOnlyList<ModConflictView> Conflicts,
+    bool HasOutdatedPak = false);
 
 public sealed record ModSnapshot(
     bool Ready,

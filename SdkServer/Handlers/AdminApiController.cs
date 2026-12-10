@@ -677,6 +677,24 @@ public partial class AdminApiController : ControllerBase
     [HttpPost("setup/launch")]
     public async Task<IActionResult> SetupLaunch([FromBody] SetupLaunchRequest? request)
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            return Ok(new
+            {
+                accepted = false,
+                success = false,
+                command = "",
+                pid = 0,
+                messages = new[]
+                {
+                    "Direct launch is Windows-only. On Linux/Proton, start the game through Steam with steam-launch.sh %command% and WINEDLLOVERRIDES=\"version=n,b\"."
+                },
+                mode = "steam-proton",
+                patch_present = PatchPresent(ConfigManager.Config),
+                game_path = ConfigManager.Config.Loader.GamePath
+            });
+        }
+
         var config = ConfigManager.Config;
         if (string.IsNullOrWhiteSpace(config.Loader.GamePath))
             return BadRequest(new { code = "invalid_path", message = "Loader.GamePath is not configured yet." });

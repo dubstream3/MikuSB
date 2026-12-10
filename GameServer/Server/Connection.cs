@@ -34,6 +34,12 @@ public class Connection(Socket socket, IPEndPoint remote) : SocketConnection(soc
     /// </summary>
     public bool OnlineRoomStarted { get; set; }
 
+    /// <summary>
+    /// Monotonic generation counter incremented on ReqOnlineRoom(303) and ReqOnlineRoomExit(307)
+    /// so delayed solo auto-start tasks from an earlier room cannot fire after exit/re-entry.
+    /// </summary>
+    public int OnlineRoomGeneration { get; set; }
+
     private static readonly HashSet<string> DummyPacketNames =
     [
         

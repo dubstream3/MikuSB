@@ -27,8 +27,20 @@ public static class SdkServer
         {
             ConfigManager.Config.HttpServer.Port, 443, 11443, 13443, 18443, 19443, 31443
         };
-        var busyPorts = PortProbe.FindBusy(bindAddr, wantedPorts);
-        var listenPorts = wantedPorts.Where(port => !busyPorts.Contains(port)).ToArray();
+        var probe = PortProbe.Probe(bindAddr, wantedPorts);
+        var busyPorts = probe.Busy;
+        var deniedPorts = probe.AccessDenied;
+        var listenPorts = wantedPorts
+            .Where(port => !busyPorts.Contains(port) && !deniedPorts.Contains(port))
+            .ToArray();
+
+        if (deniedPorts.Count > 0)
+        {
+            Logger.Warn(
+                $"[ports] privileged port(s) skipped (no bind permission): {string.Join(", ", deniedPorts)}. " +
+                "Under Proton/Wine, MikuSB-Patch.dll redirects :443 -> :13443 automatically; " +
+                "otherwise grant CAP_NET_BIND_SERVICE: sudo setcap 'cap_net_bind_service=+ep' ./MikuSB");
+        }
 
         if (busyPorts.Count > 0)
         {

@@ -34,6 +34,26 @@ public class DefendLogic_SelectDiff : CallGSHandler
             return Task.FromResult(CallGSResult.Ok("{}"));
         }
 
+        // Enforce challenge/defend/difficult.json UnlockCondition: difficulty 3 requires clearing
+        // difficulty 2 (sid 40+2) and difficulty 4 requires clearing difficulty 3 (sid 40+3).
+        // Difficulties 1, 2 and legacy single-level difficulties (5..11) have no prerequisite.
+        uint requiredPreDiff = diff switch
+        {
+            3u => 2u,
+            4u => 3u,
+            _ => 0u
+        };
+        if (requiredPreDiff != 0)
+        {
+            var prePass = player.Attributes.GetValue(GroupId, AttrIds.Defend.LevelPassStartSid + requiredPreDiff);
+            if (prePass == 0)
+            {
+                Logger.GetByClassName().Info(
+                    $"Difficulty {diff} rejected for uid={player.Uid}: prerequisite diff {requiredPreDiff} not cleared.");
+                return Task.FromResult(CallGSResult.Error("ui.Defense_Unlock_Tips"));
+            }
+        }
+
         var sync = new NtfSyncPlayer();
         var attr = player.Attributes.GetOrCreate(GroupId, CurDiffSid);
         if (attr.Val != diff)

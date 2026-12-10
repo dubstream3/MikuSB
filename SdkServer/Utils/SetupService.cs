@@ -542,12 +542,34 @@ public static class SetupService
                     yield return Path.GetFullPath(path);
                 }
             }
+
+            var fallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam");
+            if (fallback.Length > 0 && Directory.Exists(Path.Combine(fallback, "steamapps")))
+            {
+                yield return fallback;
+            }
+
+            yield break;
         }
 
-        var fallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam");
-        if (fallback.Length > 0 && Directory.Exists(Path.Combine(fallback, "steamapps")))
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(home))
+            yield break;
+
+        string[] linuxCandidates =
+        [
+            Path.Combine(home, ".steam", "steam"),
+            Path.Combine(home, ".steam", "root"),
+            Path.Combine(home, ".local", "share", "Steam"),
+            Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam")
+        ];
+
+        foreach (var candidate in linuxCandidates)
         {
-            yield return fallback;
+            if (Directory.Exists(Path.Combine(candidate, "steamapps")))
+            {
+                yield return Path.GetFullPath(candidate);
+            }
         }
     }
 

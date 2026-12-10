@@ -1,5 +1,6 @@
 using MikuSB.Data;
 using MikuSB.Data.Excel;
+using MikuSB.GameServer.Game.Dlc;
 using System.Globalization;
 using System.Text.Json.Nodes;
 
@@ -27,15 +28,25 @@ public class DreamCard_CheckOpen : CallGSHandler
 
     private static bool IsOpen(DreamCardActivityExcel config, DateTime now)
     {
+        if (!string.IsNullOrWhiteSpace(config.Condition))
+            return false;
+
         var start = ParseConfigTime(config.StartTime);
+        var end = ParseConfigTime(config.EndTime);
+        if (DlcRuntimeOverrides.PinActive)
+        {
+            var startUnix = start.HasValue ? new DateTimeOffset(start.Value).ToUnixTimeSeconds() : 0L;
+            var endUnix = end.HasValue ? new DateTimeOffset(end.Value).ToUnixTimeSeconds() : 0L;
+            return DlcEraWindow.Intersects(DlcRuntimeOverrides.ActivationFloor(), DlcRuntimeOverrides.ActivationEraEnd(), startUnix, endUnix);
+        }
+
         if (!start.HasValue || start > now)
             return false;
 
-        var end = ParseConfigTime(config.EndTime);
         if (end.HasValue && now >= end.Value)
             return false;
 
-        return string.IsNullOrWhiteSpace(config.Condition);
+        return true;
     }
 
     private static DateTime? ParseConfigTime(string? raw)

@@ -970,6 +970,8 @@ public class HandlerReqLogin : Handler
         // minutes later. This patch opens the mode's own settlement UI, whose 退出 button is what
         // returns the player to the lobby.
         await SendClientPatch(connection, nameof(DlcClientPatches.OnlineSettleFix), DlcClientPatches.OnlineSettleFix);
+        if (!string.Equals(ConfigManager.Config.ServerOption.OnlineMatchmakingMode, "P2PLan", StringComparison.OrdinalIgnoreCase))
+            await SendClientPatch(connection, nameof(DlcClientPatches.OnlineConnectionWatchdog), DlcClientPatches.OnlineConnectionWatchdog);
         // 决战哈姆 wave bookkeeping: WP.EventMgr (a Lua singleton) keeps its listener list across level
         // changes, but the logic-tree nodes it points at are released when a match ends, and leaving a
         // match never runs their BP_TaskNode_Finish. EventMgr:SendEvent calls each callback unguarded,
@@ -1355,7 +1357,7 @@ public class HandlerReqLogin : Handler
         if (act == null)
             return;
 
-        var actId = DlcRuntimeOverrides.ResolveFuncConfigId(act.DlcFuncConfId, "Dorm");
+        var actId = DlcRuntimeOverrides.SelectRoleFestivalActId();
         if (actId == 0)
             return;
 

@@ -185,10 +185,10 @@ public class AlienDefense_LevelSettlement : CallGSHandler<AlienDefenseLevelSettl
     private static int RecordKills(
         PlayerInstance player,
         uint levelType,
-        JsonObject? killInfo,
+        JsonNode? killInfoNode,
         NtfSyncPlayer sync)
     {
-        if (killInfo == null || levelType == 0 || levelType > AttrIds.AlienDefense.MaxTypeNum)
+        if (killInfoNode is not JsonObject killInfo || levelType == 0 || levelType > AttrIds.AlienDefense.MaxTypeNum)
             return 0;
 
         var recorded = 0;
@@ -384,7 +384,8 @@ public sealed class AlienDefenseLevelSettlementParam
 {
     [JsonPropertyName("nID")] public uint LevelId { get; set; }
     [JsonPropertyName("nSeed")] public uint Seed { get; set; }
-    [JsonPropertyName("tbKillInfo")] public JsonObject? KillInfo { get; set; }
+    // Lua json.encode serializes an empty {} table as []; accept JsonNode? so empty kill maps do not fail deserialization.
+    [JsonPropertyName("tbKillInfo")] public JsonNode? KillInfo { get; set; }
     [JsonPropertyName("nScore")] public uint Score { get; set; }
     [JsonPropertyName("nWave")] public uint Wave { get; set; }
     [JsonPropertyName("nGirlKillNum")] public uint GirlKillNum { get; set; }

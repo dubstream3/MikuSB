@@ -75,36 +75,8 @@ public static class ModOnlineDownloadService
         return (true, "started", "Download started.", Status);
     }
 
-    private static List<string> CollectDirectUrls(ModOnlineDownloadInfo? dl, int expectedFileCount = 0)
-    {
-        var list = new List<string>();
-        if (dl is null)
-            return list;
-
-        // Single-file catalog entries sometimes list historical filename aliases in download_urls;
-        // when download_url is explicitly set and expected_file_count == 1, download only that file
-        // instead of treating aliases as a multi-file bundle.
-        if (expectedFileCount == 1 && !string.IsNullOrWhiteSpace(dl.DownloadUrl))
-        {
-            list.Add(dl.DownloadUrl.Trim());
-            return list;
-        }
-
-        if (dl.DownloadUrls is { Count: > 0 })
-        {
-            foreach (var raw in dl.DownloadUrls)
-            {
-                var trimmed = raw?.Trim();
-                if (!string.IsNullOrWhiteSpace(trimmed))
-                    list.Add(trimmed);
-            }
-        }
-
-        if (list.Count == 0 && !string.IsNullOrWhiteSpace(dl.DownloadUrl))
-            list.Add(dl.DownloadUrl.Trim());
-
-        return list;
-    }
+    private static List<string> CollectDirectUrls(ModOnlineDownloadInfo? dl, int expectedFileCount = 0) =>
+        ModCatalogStore.ResolveDownloadUrls(dl, expectedFileCount);
 
     private static async Task RunDownloadAsync(ModCatalogEntry entry, string? lang)
     {
@@ -192,6 +164,24 @@ public static class ModOnlineDownloadService
                 };
 
                 await GitHubApi.DownloadAsync(downloadUrl, destTemp, options);
+
+                if (dl.Checksums.TryGetValue(assetName, out var expectedChecksum))
+                {
+                    UpdateStatus("installing", entry.Id, $"{prefix}Verifying checksum for {assetName}...", _current.Host, _current.IsMirror, _current.Bytes, _current.TotalBytes, fileIndex, totalFiles, assetName);
+                    if (!ModCatalogStore.VerifyFileChecksum(destTemp, expectedChecksum, out var checksumError))
+                    {
+                        try
+                        {
+                            if (File.Exists(destTemp))
+                                File.Delete(destTemp);
+                        }
+                        catch
+                        {
+                            // Ignore scratch cleanup failure.
+                        }
+                        throw new InvalidDataException(checksumError);
+                    }
+                }
 
                 UpdateStatus("installing", entry.Id, $"{prefix}Verifying and installing {assetName}...", _current.Host, _current.IsMirror, _current.Bytes, _current.TotalBytes, fileIndex, totalFiles, assetName);
                 var import = ModManagerService.ImportPreparedFile(destTemp, assetName, lang);

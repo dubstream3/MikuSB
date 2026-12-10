@@ -32,6 +32,12 @@
         "download_urls": [
           "https://github.com/dubstream3/MikuSB-Resource/releases/download/DLC1-4/Patch_DLC1-4_Extend_100_P.pak"
         ],
+        "checksums": {
+          "Patch_DLC1-4_Extend_100_P.pak": {
+            "size": 293337491,
+            "sha256": "73e5d1086469782dff65b7f30eb838974ff7545e64aba0835d3d2bc0dcb69f06"
+          }
+        },
         "placeholder_note": ""
       },
       "match": {
@@ -44,6 +50,69 @@
           "^Game/Content/UI/UMG/DLC[1-4]/",
           "^Game/Content/Blueprints/LevelTask/Level/DLC[1-4]Level/",
           "^Game/Content/Settings/dlc/dlc3/fishing/"
+        ],
+        "content_exclude_patterns": [],
+        "min_content_matches": 1
+      }
+    },
+    {
+      "id": "mail-archive",
+      "name": "MailArchive",
+      "display_name": {
+        "zh_CN": "收藏邮件离线恢复包",
+        "zh_TW": "收藏郵件離線恢復包",
+        "en_US": "Offline Favorite Mail Archive"
+      },
+      "category": "mail_archive",
+      "description": "Restores all 247 archived favorite mails (text, original PNG illustrations, and multi-language voice audio) completely offline without CDN access. Automatically selects the CN or Global pak based on your configured client region.",
+      "version": "MailArchive",
+      "priority": 25,
+      "expected_file_count": 1,
+      "unlocks_retired_dlc_eras": false,
+      "source": {
+        "type": "github",
+        "url": "https://github.com/dubstream3/MikuSB-Resource/releases/tag/MailArchive",
+        "repo": "dubstream3/MikuSB-Resource",
+        "label": "GitHub Release"
+      },
+      "online_download": {
+        "enabled": true,
+        "provider": "github",
+        "repo": "dubstream3/MikuSB-Resource",
+        "tag": "MailArchive",
+        "release_url": "https://github.com/dubstream3/MikuSB-Resource/releases/tag/MailArchive",
+        "asset_pattern": "^Patch_Xpand_MailArchive_(CN|Global).*_P\\.pak$",
+        "download_url": "https://github.com/dubstream3/MikuSB-Resource/releases/download/MailArchive/Patch_Xpand_MailArchive_Global_100_P.pak",
+        "download_urls": [
+          "https://github.com/dubstream3/MikuSB-Resource/releases/download/MailArchive/Patch_Xpand_MailArchive_Global_100_P.pak"
+        ],
+        "region_download_urls": {
+          "cn": [
+            "https://github.com/dubstream3/MikuSB-Resource/releases/download/MailArchive/Patch_Xpand_MailArchive_CN_100_P.pak"
+          ],
+          "global": [
+            "https://github.com/dubstream3/MikuSB-Resource/releases/download/MailArchive/Patch_Xpand_MailArchive_Global_100_P.pak"
+          ]
+        },
+        "checksums": {
+          "Patch_Xpand_MailArchive_CN_100_P.pak": {
+            "size": 348149342,
+            "sha256": "1ef62b94022e92e879b2f2af81ca80f7fedce27fe511832625207ed743e7be8c"
+          },
+          "Patch_Xpand_MailArchive_Global_100_P.pak": {
+            "size": 402738366,
+            "sha256": "ac6d6e1e03951f8ad954496cb821ac525b32f44f18e8baa6ef813cd292b99b22"
+          }
+        },
+        "placeholder_note": ""
+      },
+      "match": {
+        "file_patterns": [
+          "^Patch_Xpand_MailArchive_(CN|Global).*\\.pak$"
+        ],
+        "exclude_file_patterns": [],
+        "content_any_patterns": [
+          "^Game/Content/MailArchive/favorMails\\.json$"
         ],
         "content_exclude_patterns": [],
         "min_content_matches": 1
@@ -86,6 +155,36 @@
           "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak",
           "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak"
         ],
+        "checksums": {
+          "Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak": {
+            "size": 34186774,
+            "sha256": "5cb88f762eb6d9b9aee742d5b47b77a5f3daad8b34e0e8010b6e15f4f517b170"
+          },
+          "Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak": {
+            "size": 26282,
+            "sha256": "be80626f9c49219c7877d4372db3775cb22b027d02b0633eba6b43b55e00fbaa"
+          },
+          "Patch_Xpand_AntiAmend_House-Universal_100_P.pak": {
+            "size": 184176,
+            "sha256": "67f5bfb1f51e586c3657f6dac4008ac9320548d8b87ddf49133821d79aa4733e"
+          },
+          "Patch_Xpand_AntiAmend_Login-Universal_100_P.pak": {
+            "size": 2257,
+            "sha256": "616abaf0720090d39edacafdbc0369299c9f39304067a2e3c3dcb28bf614b01e"
+          },
+          "Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak": {
+            "size": 211583257,
+            "sha256": "2cbee0cea70ecda69802825cf2f93980a97562399140419b2a46c7a1cfa7d1df"
+          },
+          "Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak": {
+            "size": 2566902,
+            "sha256": "8c66c9052dc4b398342bf500241be261e4e559d047efd5f601212d86d0df9e13"
+          },
+          "Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak": {
+            "size": 136663,
+            "sha256": "d783d381ad7a41a5d800e7a9cdeedd3a057e675168ff804541dd9cad48302eb2"
+          }
+        },
         "placeholder_note": ""
       },
       "match": {

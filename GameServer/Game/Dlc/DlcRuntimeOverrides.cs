@@ -439,17 +439,36 @@ public static class DlcRuntimeOverrides
     {
         var act = GetPinnedActivity();
         var actId = ResolveFuncConfigId(act?.DlcFuncConfId, "Dorm");
-        if (actId == 0)
-            return 0;
-
-        foreach (var row in GameData.RoleFestivalMessageData.Values)
+        if (actId != 0)
         {
-            if (ReadUint(row.ActivityID) == actId)
-                return actId;
+            foreach (var row in GameData.RoleFestivalMessageData.Values)
+            {
+                if (ReadUint(row.ActivityID) == actId)
+                    return actId;
+            }
         }
 
-        Logger.GetByClassName().Warn(
-            $"Role festival act {actId} has no house/MessageActivity/ActivityTime row; skipping Dorm attribute.");
+        // Eras without a DlcFuncConfId block (e.g. DLC 24) still have 心愿寄语 (ActivityID=1):
+        // pick the row whose own window overlaps the served era.
+        foreach (var row in GameData.RoleFestivalMessageData.Values)
+        {
+            var start = ToUnixSeconds(ParseConfigTime(row.StartTime?.ToString()));
+            var end = ToUnixSeconds(ParseConfigTime(row.EndTime?.ToString()));
+            if (IntersectsEra(start, end))
+            {
+                var fallback = ReadUint(row.ActivityID);
+                if (fallback != 0)
+                {
+                    Logger.GetByClassName().Info(
+                        $"Role festival act {fallback} picked by window (era has no DlcFuncConfId Dorm).");
+                    return fallback;
+                }
+            }
+        }
+
+        if (actId != 0)
+            Logger.GetByClassName().Warn(
+                $"Role festival act {actId} has no house/MessageActivity/ActivityTime row; skipping Dorm attribute.");
         return 0;
     }
 

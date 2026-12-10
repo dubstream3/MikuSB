@@ -147,7 +147,7 @@ public static class OnlineRoomService
             var list = JsonConvert.DeserializeObject<List<LevelRowJson>>(File.ReadAllText(path)) ?? [];
             foreach (var item in list)
             {
-                if (item.Id != 0) rows[item.Id] = new LevelRow(item.FightId, item.TaskPath ?? string.Empty);
+                if (item.Id != 0) rows[item.Id] = new LevelRow(item.MapId, item.FightId, item.TaskPath ?? string.Empty);
             }
 
             Logger.Info($"Loaded {rows.Count} online level row(s) from online/level.json.");
@@ -161,11 +161,12 @@ public static class OnlineRoomService
     }
 
     /// <summary>One online/level.json row, as far as the room bootstrap cares.</summary>
-    private sealed record LevelRow(uint FightId, string TaskPath);
+    private sealed record LevelRow(uint MapId, uint FightId, string TaskPath);
 
     private sealed class LevelRowJson
     {
         [JsonProperty("Id")] public uint Id { get; set; }
+        [JsonProperty("MapID")] public uint MapId { get; set; }
         [JsonProperty("FightID")] public uint FightId { get; set; }
         [JsonProperty("TaskPath")] public string? TaskPath { get; set; }
     }
@@ -413,6 +414,15 @@ public static class OnlineRoomService
         }
     }
 
+    /// <summary>Removes a connection from the parked LAN guest list when it leaves the room.</summary>
+    public static void RemoveLanParkedGuest(Connection connection)
+    {
+        lock (LanGate)
+        {
+            LanParkedGuests.Remove(connection);
+        }
+    }
+
     /// <summary>
     /// Takes every parked guest plus the address to send them. The address is empty while the host has not
     /// started (or its window has expired), in which case the guests stay parked for the next host start.
@@ -476,7 +486,6 @@ public static class OnlineRoomService
             {
                 if (item is not Connection candidate) continue;
                 if (candidate.OnlineRoomId != roomId) continue;
-                if (candidate.State != SessionStateEnum.ACTIVE) continue;
                 if (candidate.Player is null) continue;
                 members.Add(candidate);
             }
@@ -683,12 +692,12 @@ public static class OnlineRoomService
         if (IsKnownLevel(picked)) return picked;
 
         var fromRow = ResetLevelId(row.ResetLevel);
-        if (IsKnownLevel(fromRow)) return fromRow;
+        if (IsDirectLevelId(fromRow)) return fromRow;
 
         // Most of online/online.json stores the *MapType* there (see these level.json columns:
-        // Id / Type / MapType / MapID). Resolve the type through online/level.json before giving up,
-        // otherwise a party activity silently opens whatever party level happens to have the lowest id
-        // - which for 永续连战 landed the player in the 冲关啦 roller-rush level.
+        // Id / Type / MapType / MapID). Resolve the type through online/level.json before checking bare
+        // map/map.json ids (MapTypes like 3, 11, 14, 17, 31, 34, 37, 40, 49 collide with legacy test maps
+        // in map/map.json), and before FirstPartyLevel() fallback.
         var byMapType = LevelIdForMapType(fromRow);
         if (byMapType != 0)
         {
@@ -697,22 +706,24 @@ public static class OnlineRoomService
             return byMapType;
         }
 
-        // The ResetLevel cell is not always a level id: for a good part of online/online.json it holds
-        // the row's MapType (online/level.json keeps the type, map/map.json keys by id), so nothing
-        // matches and the room address stays empty - the client then never receives NtfOnlineStart and
-        // both "立即出击" (solo) and matchmaking stall with "No room address could be resolved".
-        // Rather than leaving the player in the lobby, fall back to the first level the party folder
-        // table knows about and say so loudly; OnlineRoomLevels pins the exact map when it matters.
-        var fallback = FirstPartyLevel();
-        if (fallback != 0)
+        if (IsKnownLevel(fromRow)) return fromRow;
+
+        // Only party activities may fall back to FirstPartyLevel(); non-party activities must fail loudly
+        // instead of dropping the player into an unrelated party map.
+        if (IsPartyActivity(onlineId))
         {
-            Logger.Warn($"Online activity {onlineId}: ResetLevel '{row.ResetLevel}' is not a level id " +
-                        $"(it is probably a MapType); falling back to party level {fallback}. " +
-                        $"Pin ServerOption.OnlineRoomLevels[\"{onlineId}\"] to choose the map explicitly.");
-            return fallback;
+            var fallback = FirstPartyLevel();
+            if (fallback != 0)
+            {
+                Logger.Warn($"Online activity {onlineId}: ResetLevel '{row.ResetLevel}' is not a level id " +
+                            $"(it is probably a MapType); falling back to party level {fallback}. " +
+                            $"Pin ServerOption.OnlineRoomLevels[\"{onlineId}\"] to choose the map explicitly.");
+                return fallback;
+            }
         }
 
-        Logger.Warn($"Online activity {onlineId} has no usable level id (ResetLevel='{row.ResetLevel}').");
+        Logger.Error($"Online activity {onlineId} has no usable level id (ResetLevel='{row.ResetLevel}'). " +
+                     $"Pin ServerOption.OnlineRoomLevels[\"{onlineId}\"] or check online/level.json.");
         return 0;
     }
 
@@ -724,8 +735,9 @@ public static class OnlineRoomService
     /// </summary>
     public static string BuildLevelUrl(uint levelId)
     {
-        if (MapRows.TryGetValue(levelId, out var row) && ExpandMapRow(levelId, row) is { } url) return url;
-        return IsPartyLevel(levelId) ? BuildPartyLevelUrl(levelId) : string.Empty;
+        var mapId = MapIdForLevel(levelId);
+        if (MapRows.TryGetValue(mapId, out var row) && ExpandMapRow(levelId, mapId, row) is { } url) return url;
+        return IsPartyLevel(mapId) ? BuildPartyLevelUrl(mapId) : string.Empty;
     }
 
     /// <summary>
@@ -738,7 +750,7 @@ public static class OnlineRoomService
     /// (".../MultiLevel/Multi_110?Game=/Game/Blueprints/GameMode/BP_GameOnline.BP_GameOnline_C?MapId=110").
     /// Rows outside the MultiLevel family are left alone: their shorthand base is unproven.
     /// </summary>
-    private static string? ExpandMapRow(uint levelId, MapRow row)
+    private static string? ExpandMapRow(uint levelId, uint mapId, MapRow row)
     {
         var package = row.MapPath switch
         {
@@ -753,7 +765,7 @@ public static class OnlineRoomService
             ? row.GameMode
             : $"{ResourceGameModeRoot}{row.GameMode}.{row.GameMode}_C";
 
-        return $"{package}?Game={gameMode}?MapId={levelId}{LevelOptions(levelId)}";
+        return $"{package}?Game={gameMode}?MapId={mapId}{LevelOptions(levelId)}";
     }
 
     /// <summary>Level id of a party asset folder, for ids map/map.json does not list.</summary>
@@ -830,8 +842,9 @@ public static class OnlineRoomService
                 foreach (var item in list)
                 {
                     if (item.Id == 0 || item.MapType == 0) continue;
-                    // The level id wins over MapID: map/map.json is keyed by level id for these rows.
-                    var levelId = IsKnownLevel(item.Id) ? item.Id : item.MapID;
+                    // Retain the online/level.json Id (needed for FightId/TaskPath options); BuildLevelUrl
+                    // resolves MapRows via MapIdForLevel(levelId).
+                    var levelId = IsKnownLevel(item.Id) ? item.Id : (IsKnownLevel(item.MapID) ? item.MapID : 0u);
                     if (levelId != 0 && !map.ContainsKey(item.MapType))
                         map[item.MapType] = levelId;
                 }
@@ -914,10 +927,22 @@ public static class OnlineRoomService
         return false;
     }
 
+    private static uint MapIdForLevel(uint levelId)
+    {
+        return LevelRows.TryGetValue(levelId, out var ol) && ol.MapId != 0 ? ol.MapId : levelId;
+    }
+
+    private static bool IsDirectLevelId(uint levelId)
+    {
+        return levelId != 0 && ((LevelRows.ContainsKey(levelId) && IsKnownLevel(levelId)) || IsPartyLevel(levelId));
+    }
+
     /// <summary>True when the level id can be turned into a travel URL at all.</summary>
     private static bool IsKnownLevel(uint levelId)
     {
-        return levelId != 0 && (MapRows.ContainsKey(levelId) || IsPartyLevel(levelId));
+        if (levelId == 0) return false;
+        var mapId = MapIdForLevel(levelId);
+        return MapRows.ContainsKey(mapId) || IsPartyLevel(mapId);
     }
 
     private static uint ToUint(object? value)

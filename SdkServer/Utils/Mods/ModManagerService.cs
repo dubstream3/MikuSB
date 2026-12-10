@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -28,6 +29,8 @@ public static class ModManagerService
 {
     private static readonly Logger Logger = new("ModManager");
     private static readonly object OpGate = new();
+    private static readonly ConcurrentDictionary<string, (long Size, long ModifiedUnix, string Sha256)> Sha256Cache =
+        new(StringComparer.OrdinalIgnoreCase);
     private static readonly RegexOptions RxOpts = RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant;
 
     private static readonly JsonSerializerOptions ManifestJsonOptions = new()
@@ -237,8 +240,9 @@ public static class ModManagerService
                     UnlocksRetiredDlcEras: entry.UnlocksRetiredDlcEras,
                     ExpectedFileCount: entry.ExpectedFileCount,
                     Source: entry.Source,
-                    Online: BuildOnlineStatus(entry.OnlineDownload),
-                    Files: files));
+                    Online: BuildOnlineStatus(entry.OnlineDownload, entry.ExpectedFileCount),
+                    Files: files,
+                    Checksums: entry.OnlineDownload?.Checksums));
             }
 
             foreach (var reg in registry.Projects)
@@ -310,20 +314,28 @@ public static class ModManagerService
                 var methods = orderedFiles.Select(f => f.MatchMethod).Where(m => m.Length > 0).Distinct().ToList();
                 var methodSummary = methods.Count == 0 ? "none" : string.Join(",", methods);
 
-                var fileViews = orderedFiles.Select(f => new ModFileView(
-                    FileName: f.FileName,
-                    ActiveName: f.ActiveName,
-                    Enabled: f.Enabled,
-                    SizeBytes: f.SizeBytes,
-                    ModifiedUnix: f.ModifiedUnix,
-                    PakValid: f.Inspection.Valid,
-                    PakEncrypted: f.Inspection.IsEncrypted,
-                    PakVersion: f.Inspection.Version,
-                    MountPoint: f.Inspection.MountPoint,
-                    EntryCount: f.Inspection.EntryCount,
-                    MatchMethod: f.MatchMethod,
-                    ParseError: f.Inspection.Error,
-                    SamplePaths: f.Inspection.SamplePaths)).ToList();
+                var fileViews = orderedFiles.Select(f =>
+                {
+                    var (checksumVerified, checksumMismatch) = EvaluateFileChecksum(f, proj.Checksums);
+                    return new ModFileView(
+                        FileName: f.FileName,
+                        ActiveName: f.ActiveName,
+                        Enabled: f.Enabled,
+                        SizeBytes: f.SizeBytes,
+                        ModifiedUnix: f.ModifiedUnix,
+                        PakValid: f.Inspection.Valid,
+                        PakEncrypted: f.Inspection.IsEncrypted,
+                        PakVersion: f.Inspection.Version,
+                        MountPoint: f.Inspection.MountPoint,
+                        EntryCount: f.Inspection.EntryCount,
+                        MatchMethod: f.MatchMethod,
+                        ParseError: f.Inspection.Error,
+                        SamplePaths: f.Inspection.SamplePaths,
+                        ChecksumVerified: checksumVerified,
+                        ChecksumMismatch: checksumMismatch);
+                }).ToList();
+
+                var hasOutdated = fileViews.Any(f => f.ChecksumMismatch);
 
                 conflictsByProject.TryGetValue(proj.Id, out var conflicts);
                 projectViews.Add(new ModProjectView(
@@ -347,7 +359,8 @@ public static class ModManagerService
                     Source: proj.Source,
                     Online: proj.Online,
                     Files: fileViews,
-                    Conflicts: conflicts ?? []));
+                    Conflicts: conflicts ?? [],
+                    HasOutdatedPak: hasOutdated));
             }
 
             _dlc1To4Active = dlcEnabled;
@@ -1023,7 +1036,36 @@ public static class ModManagerService
         int ExpectedFileCount,
         ModSourceInfo Source,
         ModOnlineStatusView Online,
-        List<ScannedModEntry> Files);
+        List<ScannedModEntry> Files,
+        IReadOnlyDictionary<string, ModAssetChecksum>? Checksums = null);
+
+    private static (bool Verified, bool Mismatch) EvaluateFileChecksum(
+        ScannedModEntry file,
+        IReadOnlyDictionary<string, ModAssetChecksum>? checksums)
+    {
+        if (checksums is null || !checksums.TryGetValue(file.ActiveName, out var expected))
+            return (false, false);
+
+        if (expected.Size > 0 && file.SizeBytes != expected.Size)
+            return (false, true);
+
+        var expectedSha = ModCatalogStore.NormalizeSha256(expected.Sha256);
+        if (string.IsNullOrEmpty(expectedSha))
+            return (expected.Size > 0, false);
+
+        if (!Sha256Cache.TryGetValue(file.FullPath, out var cached)
+            || cached.Size != file.SizeBytes
+            || cached.ModifiedUnix != file.ModifiedUnix)
+        {
+            var actualSha = ModCatalogStore.ComputeFileSha256(file.FullPath);
+            cached = (file.SizeBytes, file.ModifiedUnix, actualSha);
+            Sha256Cache[file.FullPath] = cached;
+        }
+
+        return string.Equals(cached.Sha256, expectedSha, StringComparison.OrdinalIgnoreCase)
+            ? (true, false)
+            : (false, true);
+    }
 
     private static Dictionary<string, List<ModConflictView>> ComputeAssetConflicts(List<RawProject> projects)
     {
@@ -1116,20 +1158,17 @@ public static class ModManagerService
         Files: [],
         Conflicts: []);
 
-    private static ModOnlineStatusView BuildOnlineStatus(ModOnlineDownloadInfo? info)
+    private static ModOnlineStatusView BuildOnlineStatus(ModOnlineDownloadInfo? info, int expectedFileCount = 0)
     {
         if (info is null)
             return EmptyOnlineStatus();
 
-        var urls = info.DownloadUrls?
-            .Where(u => !string.IsNullOrWhiteSpace(u))
-            .Select(u => u.Trim())
-            .ToList() ?? [];
-        var hasDirect = urls.Count > 0 || !string.IsNullOrWhiteSpace(info.DownloadUrl);
+        var urls = ModCatalogStore.ResolveDownloadUrls(info, expectedFileCount);
+        var hasDirect = urls.Count > 0;
         var hasRepo = !string.IsNullOrWhiteSpace(info.Repo) && !string.IsNullOrWhiteSpace(info.AssetPattern);
         var configured = info.Enabled && (hasDirect || hasRepo);
         var primaryUrl = urls.Count > 0 ? urls[0] : (info.DownloadUrl ?? "");
-        var fileCount = urls.Count > 0 ? urls.Count : (!string.IsNullOrWhiteSpace(info.DownloadUrl) ? 1 : 0);
+        var fileCount = urls.Count;
         return new ModOnlineStatusView(
             Configured: configured,
             Placeholder: !configured,

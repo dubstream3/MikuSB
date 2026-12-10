@@ -2648,6 +2648,7 @@ const MOD_STRINGS = {
     'mods.unlocksDlc14': '解锁 DLC 1–4 复刻',
     'mods.encryptedWarn': '包含加密的 .pak 索引！MOD 文件必须为未加密数据，该文件无法完成 L2 解析。',
     'mods.invalidWarn': '存在无法解析或损坏的 .pak 文件，请检查明细。',
+    'mods.outdatedWarn': '检测到部分 .pak 与当前清单校验码不一致（可能是旧版本），建议点击「在线补丁」更新。',
     'mods.conflictWarn': 'L2 资产冲突：与「{0}」存在 {1} 处同名 UE 资产覆盖（示例：{2}）',
     'mods.download.placeholderTip': '在线补丁地址尚未配置（占位预留，后续将通过 GitHub 镜像加速拉取）；目前请直接通过上方拖拽导入本地 .pak / .zip。',
     'mods.download.running': '在线下载 [{0}]：{1}',
@@ -2715,6 +2716,7 @@ const MOD_STRINGS = {
     'mods.unlocksDlc14': 'Unlocks DLC 1–4 replay',
     'mods.encryptedWarn': 'Contains an encrypted pak index! Mod paks must be unencrypted.',
     'mods.invalidWarn': 'Contains an unreadable or corrupt .pak file.',
+    'mods.outdatedWarn': 'One or more .pak files do not match the current catalog checksum (likely outdated). Click "Online patch" to update.',
     'mods.conflictWarn': 'L2 asset overlap with "{0}": {1} path(s) (e.g. {2})',
     'mods.download.placeholderTip': 'Online release URL is not configured yet (placeholder ready for GitHub mirror download). Import a local .pak or .zip above for now.',
     'mods.download.running': 'Downloading [{0}]: {1}',
@@ -4349,6 +4351,8 @@ function renderModCard(project) {
     alerts.push('<div class="mod-alert bad">' + esc(t('mods.encryptedWarn')) + '</div>');
   } else if (project.has_invalid_pak) {
     alerts.push('<div class="mod-alert bad">' + esc(t('mods.invalidWarn')) + '</div>');
+  } else if (project.has_outdated_pak) {
+    alerts.push('<div class="mod-alert">' + esc(t('mods.outdatedWarn')) + '</div>');
   }
   conflicts.forEach((c) => {
     const samples = (c.sample_paths || []).slice(0, 3).join(', ');

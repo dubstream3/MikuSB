@@ -1221,6 +1221,11 @@ public static class DlcClientPatches
         local function dfwGroup(nId)
         if not (Online and dfwFunc(Online.GetGroupConfig)) then return end
         local tbRows = Online.GetGroupConfig(nId)
+        if not dfwTable(tbRows) and dfwTable(Online.tbOnlineList) and dfwTable(Online.tbOnlineList[nId]) then
+        Online.tbShowGroup = Online.tbShowGroup or {}
+        Online.tbShowGroup[nId] = { Online.tbOnlineList[nId] }
+        tbRows = Online.tbShowGroup[nId]
+        end
         if not dfwTable(tbRows) then return end
         for _, row in pairs(tbRows) do
         if dfwTable(row) then
@@ -1283,12 +1288,18 @@ public static class DlcClientPatches
         cfg.StartTime = nWinStart cfg.EndTime = nWinEnd
         cfg.IsOpen = function(self) return true end
         end
+        local function dfwRichmen(nId)
+        local cfg = ChessLogic and dfwTable(ChessLogic.tbTimeConf) and ChessLogic.tbTimeConf[nId]
+        if not dfwTable(cfg) then return end
+        cfg.nBeginTime = nWinStart cfg.nEndTime = nWinEnd
+        end
         local tbRoute = {
         Rush = dfwGroup, Event = dfwGroup, Event2 = dfwGroup, Onlinesea = dfwGroup,
         Onlinepurge = dfwGroup, Towerrush = dfwGroup, Assaultops = dfwGroup, Dive = dfwGroup,
         Puzzle = dfwActivity, Former = dfwActivity, Nita = dfwActivity,
         Worldboss = dfwWorldboss, Farmwar = dfwFarmwar, Celebrate = dfwCelebrate,
         ClimbTower = dfwClimb, Rogue = dfwRogue, Mow = dfwMow, Rmol = dfwRmol,
+        Richmen = dfwRichmen,
         }
         local function dfwStamp()
         if not (DLC_Logic and dfwFunc(DLC_Logic.GetCurConf)) then return end
@@ -1585,6 +1596,10 @@ public static class DlcClientPatches
         if ElementLogic and type(ElementLogic.tbActivitieCfg) == [[table]] then
         for _, t in pairs(ElementLogic.tbActivitieCfg) do dstampRow(t) end
         end
+        elseif era == 9 then
+        dstampPick(ChessLogic and ChessLogic.tbTimeConf, 3)
+        elseif era == 30 then
+        dstampPick(ChessLogic and ChessLogic.tbTimeConf, 4)
         end
         end
         -- GetCurConf() is what the main screens call on open, so it doubles as the per-era entry point
@@ -1728,8 +1743,30 @@ public static class DlcClientPatches
         bw.bMikuAuthorFix = true
         local oldDo = bw.DoOpen
         bw.DoOpen = function(self, ...)
-        if self and (self.sName == [[dlc1story]] or self.sName == [[dlc3story]]) and not self.Author then
+        if self then
+        local sn = self.sName
+        if (sn == [[dlc1story]] or sn == [[dlc3story]]) and not self.Author then
         self.Author = { Display = function() end }
+        end
+        if (sn == [[dlc10story]] or sn == [[dlc25story]] or sn == [[dlc33story]]) and self.AllEnter then
+        if not self.DLCEnter then self.DLCEnter = self.AllEnter end
+        if not self.OtherEnter then self.OtherEnter = self.AllEnter end
+        end
+        if (sn == [[dlc8story]] or sn == [[dlc9refresh]] or sn == [[dlc10refresh]] or sn == [[dlc10story]]
+        or sn == [[dlc11refresh]] or sn == [[dlc11story]] or sn == [[dlc25story]] or sn == [[dlc33story]])
+        and not self.TxtTime_1 and self.TxtTime then
+        self.TxtTime_1 = self.TxtTime
+        end
+        if (sn == [[dlc9refresh]] or sn == [[dlc10refresh]] or sn == [[dlc11refresh]])
+        and type(self.ShowTime) == [[function]] and not self.bMikuCfgGuard then
+        self.bMikuCfgGuard = true
+        local oldShow = self.ShowTime
+        self.ShowTime = function(w, ...)
+        local cfg = DLC_Chapter and DLC_Chapter.GetChapterCfg and DLC_Chapter.GetChapterCfg(w.nChapterID)
+        if not cfg then return end
+        return oldShow(w, ...)
+        end
+        end
         end
         return oldDo(self, ...)
         end
@@ -1838,6 +1875,92 @@ public static class DlcClientPatches
         if okI then patchInfo(cI) end
         local okC, cC = pcall(require, [[UMG.Dlc3.Widgets.uw_dlc3_level_common]])
         if okC then patchCommon(cC) end
+        end
+        local function ch27storyfix()
+        local base = ChapterLevel and type(ChapterLevel.tbLevel) == [[table]] and ChapterLevel.tbLevel[51711]
+        local c27 = Chapter and Chapter.tbMain and Chapter.tbMain[1] and Chapter.tbMain[1][27]
+        if type(base) == [[table]] then
+        base.nNextID = 51712
+        local function addPlot(id, prevId, nextId, taskName)
+        if rawget(ChapterLevel.tbLevel, id) then return end
+        local sid = tostring(id)
+        local t = {}
+        for k, v in pairs(base) do t[k] = v end
+        t.nID = id
+        t.sName = [[chapter.level_]] .. sid
+        t.sFlag = [[chapter.level_name_]] .. sid
+        t.sDes = [[chapter.level_des_]] .. sid
+        t.nType = 2
+        t.nMapID = 50000
+        t.sTaskPath = [[/Game/Blueprints/LevelTask/Tasks/Task16/]] .. taskName .. [[.]] .. taskName
+        t.tbCondition = {{2, prevId}}
+        t.tbConsumeVigor = {0, 0}
+        t.tbStarCondition = {}
+        t.sStarCondition = [[]]
+        t.tbMonster = {}
+        t.nNextID = nextId
+        t.tbFirstDropID = {1000}
+        t.tbShowAward = {{4, 3, 2, 1, 20}}
+        t.bNoSlotStory = true
+        t.nChapterID = 27
+        t.nDiff = 1
+        t.bInChapter = true
+        t.tbChapterCondition = type(c27) == [[table]] and c27.tbCondition or {}
+        local mt = getmetatable(base)
+        if mt then setmetatable(t, mt) end
+        ChapterLevel.tbLevel[id] = t
+        end
+        addPlot(51712, 51711, 51713, [[Task16_st12]])
+        addPlot(51713, 51712, 0, [[Task16_st13]])
+        end
+        if type(c27) == [[table]] then
+        local function addId(list, id)
+        if type(list) ~= [[table]] then return end
+        for _, v in ipairs(list) do
+        if v == id or (type(v) == [[table]] and v[1] == id) then return end
+        end
+        if type(list[1]) == [[table]] then
+        table.insert(list, {id})
+        else
+        table.insert(list, id)
+        end
+        end
+        addId(c27.tbLevel, 51712)
+        addId(c27.tbLevel, 51713)
+        addId(c27.tbLevelBranch, 51712)
+        addId(c27.tbLevelBranch, 51713)
+        end
+        local function patchLv34(cls)
+        if type(cls) ~= [[table]] or type(cls.OnOpen) ~= [[function]] or cls.bMikuCh27Fix then return end
+        cls.bMikuCh27Fix = true
+        local oldOpen = cls.OnOpen
+        cls.OnOpen = function(self, ...)
+        local function showSlots(w)
+        if not w or not w.Panel20 or not WidgetUtils or not WidgetUtils.SelfHitTestInvisible then return end
+        local ch = w.pRoot and w.pRoot.tbChapterCfg
+        if type(ch) ~= [[table]] or ch.nID ~= 27 then return end
+        for _, name in ipairs({[[Panel20]], [[Panel21]], [[FixedImgLine19]], [[FixedImgLine20]], [[st2]], [[st3]]}) do
+        if w[name] then WidgetUtils.SelfHitTestInvisible(w[name]) end
+        end
+        end
+        showSlots(self)
+        local r = oldOpen(self, ...)
+        showSlots(self)
+        if self and self.Panel20 and self.pRoot and self.pRoot.LevelScrollBox and self.pRoot.tbChapterCfg and self.pRoot.tbChapterCfg.nID == 27 then
+        if self.Panel20.ForceLayoutPrepass then self.Panel20:ForceLayoutPrepass() end
+        if self.Panel21 and self.Panel21.ForceLayoutPrepass then self.Panel21:ForceLayoutPrepass() end
+        if self.pRoot.LevelScrollBox.ForceLayoutPrepass then self.pRoot.LevelScrollBox:ForceLayoutPrepass() end
+        end
+        return r
+        end
+        end
+        for k, v in pairs(package.loaded) do
+        if type(k) == [[string]] and string.find(string.lower(k), [[uw_dlc_common_level_main_base]], 1, true) then
+        patchLv34(v)
+        end
+        end
+        local okBase, cBase = pcall(require, [[UMG.DlcCommon.Widgets.uw_dlc_common_level_main_base]])
+        if okBase then patchLv34(cBase) end
         end
         local function rgstamp()
         if not RogueLogic or type(RogueLogic.tbActivitiesCfg) ~= [[table]] then return end
@@ -2672,6 +2795,7 @@ public static class DlcClientPatches
         chopenhook()
         d1storyhook()
         dlc3storyfix()
+        ch27storyfix()
         npclangfix()
         dzinteractfix()
         dzviewfix()
@@ -4511,16 +4635,43 @@ public static class DlcClientPatches
     /// what actually returns the player to the lobby once OnlineMapFix has repaired the map id.
     ///
     /// The 5s tick re-applies the hook after a script reload. Evidence lines: MIKU_SETTLEFIX run v1 /
-    /// MIKU_SETTLEFIX hooked / MIKU_SETTLEFIX onSettlement &lt;result&gt; / &lt;time&gt; / &lt;reason&gt; /
-    /// MIKU_SETTLEFIX open &lt;ui&gt;.
+    /// <summary>
+    /// Online settlement fix (v2): Launch/Classes/OnlineLogic.lua has no OnSettlement, and native
+    /// online travel (NtfOnlineStart -> Browse) never calls Launch.PreStart(), so Event.OnLevelFinish
+    /// has no listener and the session aborts 2 minutes later. v2 self-registers Event.OnLevelFinish,
+    /// skips Party (type 7, which has WaterPark settlement), collapses Fight UI, and opens
+    /// Online.GetSettlementUIString().
     /// </summary>
     public const string OnlineSettleFix = """
-        if MikuOnlineSettleFixVer ~= 1 then
-        MikuOnlineSettleFixVer = 1
+        if MikuOnlineSettleFixVer ~= 2 then
+        MikuOnlineSettleFixVer = 2
+        MikuSettleFixLastMap = 0
         MikuSettleFixOpen = function(self, nResult, nTime, nReason)
         local ok, sUI = pcall(Online.GetSettlementUIString)
         if not ok or sUI == nil then sUI = [[OnlineSettlement]] end
         UI.Open(sUI)
+        end
+        MikuSettleFixOnFinish = function(nResult, nTime, nReason)
+        if Launch == nil or LaunchType == nil or Launch.GetType == nil then return end
+        if Launch.GetType() ~= LaunchType.ONLINE then return end
+        if Online ~= nil and Online.GetConfig ~= nil and Online.GetOnlineId ~= nil then
+        local cfg = Online.GetConfig(Online.GetOnlineId())
+        if cfg ~= nil and cfg.nType == Online.Party_Type then return end
+        end
+        local curMap = 0
+        if Map ~= nil and Map.GetCurrentID ~= nil then curMap = Map.GetCurrentID() or 0 end
+        if Launch.LevelHasFinished and MikuSettleFixLastMap == curMap then return end
+        MikuSettleFixLastMap = curMap
+        Launch.LevelHasFinished = true
+        if UI ~= nil and UI.GetUI ~= nil and WidgetUtils ~= nil then
+        local pFightUI = UI.GetUI([[Fight]])
+        if pFightUI ~= nil then WidgetUtils.Collapsed(pFightUI) end
+        end
+        MikuSettleFixOpen(nil, nResult, nTime, nReason)
+        end
+        if MikuSettleFixEvtReg ~= 2 and EventSystem ~= nil and Event ~= nil and Event.OnLevelFinish ~= nil then
+        MikuSettleFixEvtReg = 2
+        EventSystem.On(Event.OnLevelFinish, MikuSettleFixOnFinish)
         end
         MikuSettleFixApply = function()
         if Launch == nil or LaunchType == nil or Launch.Class == nil then return false end
@@ -4536,6 +4687,43 @@ public static class DlcClientPatches
         end
         MikuSettleFixApply()
         MikuSettleFixTick()
+        end
+        """;
+
+    /// <summary>
+    /// Watchdog fuse for UI.ShowConnection() in ONLINE launch mode: if any unhandled online button
+    /// leaves the modal connection spinner open for 8 seconds without a map change, auto-close it
+    /// so the client never deadlocks.
+    /// </summary>
+    public const string OnlineConnectionWatchdog = """
+        if MikuOnlineConnWatchdogVer ~= 1 then
+        MikuOnlineConnWatchdogVer = 1
+        MikuOnlineConnSeq = 0
+        if UI ~= nil and UI.ShowConnection ~= nil and MikuOrigShowConnection == nil then
+        MikuOrigShowConnection = UI.ShowConnection
+        UI.ShowConnection = function(...)
+        local r = MikuOrigShowConnection(...)
+        if Launch ~= nil and LaunchType ~= nil and Launch.GetType ~= nil and Launch.GetType() == LaunchType.ONLINE then
+        MikuOnlineConnSeq = MikuOnlineConnSeq - (-1)
+        local seq = MikuOnlineConnSeq
+        local startMap = 0
+        if Map ~= nil and Map.GetCurrentID ~= nil then startMap = Map.GetCurrentID() or 0 end
+        if UE4 ~= nil and UE4.Timer ~= nil and UE4.Timer.Add ~= nil then
+        UE4.Timer.Add(8, function()
+        if MikuOnlineConnSeq ~= seq then return end
+        local nowMap = 0
+        if Map ~= nil and Map.GetCurrentID ~= nil then nowMap = Map.GetCurrentID() or 0 end
+        if nowMap ~= startMap then return end
+        local connUI = UI.GetUI([[Connection]])
+        if connUI ~= nil and connUI.IsOpen ~= nil and connUI:IsOpen() then
+        UI.CloseConnection()
+        end
+        end)
+        end
+        end
+        return r
+        end
+        end
         end
         """;
 

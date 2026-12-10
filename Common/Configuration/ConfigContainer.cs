@@ -232,9 +232,18 @@ public class ServerOption
     /// ReqOnlineRoom(303) and then waits for other players, so a lone player sits on the matchmaking
     /// spinner forever ("点匹配卡住"). When this is greater than zero and the room still has exactly one
     /// member this many seconds later, the server starts the level itself - the same payload
-    /// ReqOnlineRoomStart(305) would have produced. Set to 0 to keep the wait-for-players behaviour.
+    /// ReqOnlineRoomStart(305) would have produced. Set to 0 to disable auto-start and let ReqMatch(301)
+    /// drive solo entry explicitly.
     /// </summary>
-    public int OnlineRoomAutoStartSeconds { get; set; } = 8;
+    public int OnlineRoomAutoStartSeconds { get; set; } = 0;
+
+    /// <summary>
+    /// Matchmaking mode for ReqMatch(301):
+    /// - "SoloFallback" (default): reply RspMatch(302) and immediately start solo level via NtfOnlineStart.
+    /// - "RejectWithTip": reply RspMatch(302), reset match button, and show solo tip.
+    /// - "P2PLan": reserved for future P2P matchmaking pool.
+    /// </summary>
+    public string OnlineMatchmakingMode { get; set; } = "SoloFallback";
 }
 
 public class ServerProfile

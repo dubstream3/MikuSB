@@ -1,4 +1,5 @@
 using MikuSB.Data;
+using MikuSB.GameServer.Game.Dlc;
 using MikuSB.Util;
 using System.Globalization;
 using System.Text.Json;
@@ -153,24 +154,25 @@ internal sealed class DreamCardLevelIndex
 
     private static bool IsActivityOpen(Data.Excel.DreamCardActivityExcel config, DateTime now)
     {
-        var start = ParseConfigTime(config.StartTime);
-        if (!start.HasValue || start > now)
+        if (!string.IsNullOrWhiteSpace(config.Condition))
             return false;
-
-        var end = ParseConfigTime(config.EndTime);
-        if (end.HasValue && now >= end.Value)
-            return false;
-
-        return string.IsNullOrWhiteSpace(config.Condition);
+        return IsWithin(config.StartTime, config.EndTime, now);
     }
 
     private static bool IsWithin(string? startRaw, string? endRaw, DateTime now)
     {
         var start = ParseConfigTime(startRaw);
+        var end = ParseConfigTime(endRaw);
+        if (DlcRuntimeOverrides.PinActive)
+        {
+            var startUnix = start.HasValue ? new DateTimeOffset(start.Value).ToUnixTimeSeconds() : 0L;
+            var endUnix = end.HasValue ? new DateTimeOffset(end.Value).ToUnixTimeSeconds() : 0L;
+            return DlcEraWindow.Intersects(DlcRuntimeOverrides.ActivationFloor(), DlcRuntimeOverrides.ActivationEraEnd(), startUnix, endUnix);
+        }
+
         if (!start.HasValue || now < start.Value)
             return false;
 
-        var end = ParseConfigTime(endRaw);
         return !end.HasValue || now < end.Value;
     }
 

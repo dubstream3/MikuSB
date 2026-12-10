@@ -118,7 +118,6 @@ public class HandlerReqOnlineRoomStart : Handler
 
         Logger.Info($"Online room start: {data.Length} byte(s) [{Convert.ToHexString(data)}] " +
                     $"state={state} onlineId={connection.OnlineRoomId}");
-        connection.OnlineRoomStarted = true;
         await connection.SendPacket(CmdIds.RspOnlineRoomStart);
 
         if (state is not (PlayerStatePreReady or PlayerStateReady))
@@ -153,6 +152,7 @@ public class HandlerReqOnlineRoomStart : Handler
         // ... and it reads the activity/level ids from the player attributes while it builds the level task.
         await OnlineRoomService.ApplyOnlineLevel(connection);
 
+        connection.OnlineRoomStarted = true;
         Logger.Info($"Sending NtfOnlineStart RoomId=1 RoomAddr='{roomAddr}'.");
         await connection.SendPacket(CmdIds.NtfOnlineStart, new NtfOnlineStart { RoomId = 1, RoomAddr = roomAddr });
 
@@ -170,7 +170,13 @@ public class HandlerReqOnlineRoomExit : Handler
 
     public override async Task OnHandle(Connection connection, byte[] data, ushort seqNo)
     {
-        Logger.Info($"Online room exit: {data.Length} byte(s) [{Convert.ToHexString(data)}]");
+        Logger.Info($"Online room exit: {data.Length} byte(s) [{Convert.ToHexString(data)}] " +
+                    $"(was onlineId={connection.OnlineRoomId} gen={connection.OnlineRoomGeneration})");
+        connection.OnlineRoomGeneration++;
+        connection.OnlineRoomId = 0;
+        connection.OnlineRoomTeamId = 0;
+        connection.OnlineRoomStarted = false;
+        OnlineRoomService.RemoveLanParkedGuest(connection);
         await connection.SendPacket(CmdIds.RspOnlineRoomExit);
     }
 }

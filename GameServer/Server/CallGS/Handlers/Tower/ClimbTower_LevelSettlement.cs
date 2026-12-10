@@ -54,6 +54,12 @@ internal static class ClimbTowerSettlement
             return ValueTask.FromResult<(JsonNode, NtfSyncPlayer?)>(
                 (new JsonObject { ["sErr"] = "error.BadParam" }, sync));
 
+        // ClimbTower.lua (IsUnlock :361, IsPass :51, GetTotalStar :336, CountGotStar :107) and
+        // ClimbTowerService.TotalStars both read (22, battle.Level) / (21, battle.Level), not battle id.
+        var levelId = GameData.ClimbTowerBattleData.TryGetValue(battleId, out var battle) && battle.Level > 0
+            ? battle.Level
+            : battleId;
+
         if (!success)
         {
             Logger.Info(
@@ -62,10 +68,10 @@ internal static class ClimbTowerSettlement
             return ValueTask.FromResult<(JsonNode, NtfSyncPlayer?)>((new JsonObject(), null));
         }
 
-        var passAttr = player.Attributes.Add(PassGroupId, battleId, 1);
+        var passAttr = player.Attributes.Add(PassGroupId, levelId, 1);
         player.Attributes.SyncTo(sync, passAttr);
 
-        var starAttr = player.Attributes.GetOrCreate(StarGroupId, battleId);
+        var starAttr = player.Attributes.GetOrCreate(StarGroupId, levelId);
         var mergedStars = (starAttr.Val & ~StarMask) | starMask;
         if (starAttr.Val != mergedStars)
         {
@@ -76,9 +82,9 @@ internal static class ClimbTowerSettlement
         DatabaseHelper.SaveDatabaseType(player.Data);
 
         Logger.Info(
-            $"Climb tower battle {battleId} cleared for uid={player.Uid}: pass counter " +
-            $"(gid={PassGroupId} sid={battleId}) is now {passAttr.Val}, stars " +
-            $"(gid={StarGroupId} sid={battleId}) are now 0x{mergedStars:X2}.");
+            $"Climb tower battle {battleId} (level {levelId}) cleared for uid={player.Uid}: pass counter " +
+            $"(gid={PassGroupId} sid={levelId}) is now {passAttr.Val}, stars " +
+            $"(gid={StarGroupId} sid={levelId}) are now 0x{mergedStars:X2}.");
 
         return ValueTask.FromResult<(JsonNode, NtfSyncPlayer?)>((new JsonObject(), sync));
     }
