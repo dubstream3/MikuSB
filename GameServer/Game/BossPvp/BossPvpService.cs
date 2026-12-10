@@ -193,6 +193,59 @@ internal static class BossPvpService
         return new { tbAward = Array.Empty<object>() };
     }
 
+    public static NtfSyncPlayer Reset(PlayerInstance player)
+    {
+        var sync = new NtfSyncPlayer();
+        var season = GetOpenSeason();
+        var seasonId = season?.ID ?? 1u;
+
+        SetStr(player, ActivitySubId, seasonId.ToString(CultureInfo.InvariantCulture), sync);
+        SetStr(player, ChallengeNumSid, GetDailyChallengeNum().ToString(CultureInfo.InvariantCulture), sync);
+
+        var existingBossSids = player.Data.StrAttrs
+            .Where(attr => attr.Gid == GroupId && attr.Sid >= DiffStartId)
+            .Select(attr => attr.Sid)
+            .ToList();
+
+        foreach (var sid in existingBossSids)
+        {
+            if (sid < LevelStartSid)
+            {
+                SetStr(player, sid, "0", sync);
+                continue;
+            }
+
+            var offset = (sid - LevelStartSid) % LevelStride;
+            if (offset is >= 1 and <= 3)
+            {
+                SetStr(player, sid, EmptySnapshotJson(), sync);
+            }
+            else if (offset is >= 4 and <= 8)
+            {
+                SetStr(player, sid, "0", sync);
+            }
+        }
+
+        if (season != null)
+        {
+            for (var index = 0; index < season.BossIds.Count; index++)
+            {
+                var bossLevelId = season.BossIds[index];
+                SetStr(player, DiffStartId + (uint)(index + 1), "0", sync);
+                SetStr(player, GetBossSid(bossLevelId, 1), EmptySnapshotJson(), sync);
+                SetStr(player, GetBossSid(bossLevelId, 2), EmptySnapshotJson(), sync);
+                SetStr(player, GetBossSid(bossLevelId, 3), EmptySnapshotJson(), sync);
+                SetStr(player, GetBossSid(bossLevelId, 4), "0", sync);
+                SetStr(player, GetBossSid(bossLevelId, 5), "0", sync);
+                SetStr(player, GetBossSid(bossLevelId, 6), "0", sync);
+                SetStr(player, GetBossSid(bossLevelId, 7), "0", sync);
+                SetStr(player, GetBossSid(bossLevelId, 8), "0", sync);
+            }
+        }
+
+        return sync;
+    }
+
     private static async ValueTask EnsureBossLineupsAsync(PlayerInstance player)
     {
         var lineups = player.LineupManager.LineupData.LineupInfo;

@@ -101,6 +101,7 @@ public class CommandTextEN
     public LuaTextEN Lua { get; } = new();
     public MoneyTextEN Money { get; } = new();
     public QuestTextEN Quest { get; } = new();
+    public BossPvpTextEN BossPvp { get; } = new();
     public ItemTextEN Item { get; } = new();
 }
 
@@ -163,6 +164,16 @@ public class QuestTextEN
     public string Desc => "Complete all quest levels at once (for testing)";
 
     public string Usage => "Usage: /quest complete_all <1|0|on|off>";
+}
+
+/// <summary>
+///     path: Game.Command.BossPvp
+/// </summary>
+public class BossPvpTextEN
+{
+    public string Desc => "Reset Neural Simulation (BossPvp) attempts, progress, and score records";
+
+    public string Usage => "Usage: /bosspvp reset [@uid]";
 }
 
 /// <summary>

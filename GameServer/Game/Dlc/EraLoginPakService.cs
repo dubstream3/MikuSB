@@ -120,13 +120,14 @@ public static class EraLoginPakService
         string? tmpPath = null;
         try
         {
-            var installPath = ConfigManager.Config.Loader?.InstallPath;
-            if (string.IsNullOrWhiteSpace(installPath))
+            var loader = ConfigManager.Config.Loader;
+            var paksDir = ResolvePaksDir(loader?.UserDir, loader?.InstallPath);
+            if (paksDir is null)
+            {
+                if (!string.IsNullOrWhiteSpace(loader?.UserDir) || !string.IsNullOrWhiteSpace(loader?.InstallPath))
+                    Log.Warn($"Skipped syncing {PakFileName}: Game\\Content\\Paks not found under UserDir='{loader?.UserDir}' or InstallPath='{loader?.InstallPath}'.");
                 return;
-
-            var paksDir = Path.Combine(installPath, "Game", "Content", "Paks");
-            if (!Directory.Exists(paksDir))
-                return;
+            }
 
             var modsDir = Path.Combine(paksDir, "mods");
             var legacyPak = Path.Combine(modsDir, LegacyPakFileName);
@@ -222,6 +223,25 @@ public static class EraLoginPakService
             }
             Log.Warn($"Failed to sync {PakFileName} for DLC {eraId}: {ex.Message}");
         }
+    }
+
+    private static string? ResolvePaksDir(string? userDir, string? installPath)
+    {
+        var candidates = new List<string>(3);
+        if (!string.IsNullOrWhiteSpace(userDir))
+            candidates.Add(Path.Combine(userDir, "Game", "Content", "Paks"));
+        if (!string.IsNullOrWhiteSpace(installPath))
+        {
+            candidates.Add(Path.Combine(installPath, "Game", "Content", "Paks"));
+            candidates.Add(Path.Combine(installPath, "data", "game", "Game", "Content", "Paks"));
+        }
+
+        foreach (var candidate in candidates)
+        {
+            if (Directory.Exists(candidate))
+                return candidate;
+        }
+        return null;
     }
 
     private static string? ResolveResourceBundleRoot(string folderName)

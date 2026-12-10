@@ -165,6 +165,8 @@ const STRINGS = {
     'console.th.usage': '用法',
     'console.th.desc': '说明',
     'console.noOutput': '（无输出）',
+    'console.examples': '命令示意：',
+    'console.example.resetBosspvp': '重置拟境',
     'common.refresh': '刷新',
     'common.copy': '复制'
   },
@@ -310,6 +312,8 @@ const STRINGS = {
     'console.th.usage': 'Usage',
     'console.th.desc': 'Description',
     'console.noOutput': '(no output)',
+    'console.examples': 'Examples:',
+    'console.example.resetBosspvp': 'Reset Neural Simulation',
     'common.refresh': 'Refresh',
     'common.copy': 'Copy'
   },
@@ -455,6 +459,8 @@ const STRINGS = {
     'console.th.usage': '用法',
     'console.th.desc': '說明',
     'console.noOutput': '（無輸出）',
+    'console.examples': '指令示意：',
+    'console.example.resetBosspvp': '重置擬境',
     'common.refresh': '重新整理',
     'common.copy': '複製'
   },
@@ -600,6 +606,8 @@ const STRINGS = {
     'console.th.usage': '使い方',
     'console.th.desc': '説明',
     'console.noOutput': '（出力なし）',
+    'console.examples': 'コマンド例:',
+    'console.example.resetBosspvp': 'ニューラルシミュレーションリセット',
     'common.refresh': '更新',
     'common.copy': 'コピー'
   },
@@ -745,6 +753,8 @@ const STRINGS = {
     'console.th.usage': '사용법',
     'console.th.desc': '설명',
     'console.noOutput': '(출력 없음)',
+    'console.examples': '명령 예시:',
+    'console.example.resetBosspvp': '정신 시뮬레이션 초기화',
     'common.refresh': '새로 고침',
     'common.copy': '복사'
   },
@@ -883,6 +893,8 @@ const STRINGS = {
     'console.th.usage': 'Nutzung',
     'console.th.desc': 'Beschreibung',
     'console.noOutput': '(keine Ausgabe)',
+    'console.examples': 'Beispiele:',
+    'console.example.resetBosspvp': 'Neural-Simulation zurücksetzen',
     'common.refresh': 'Aktualisieren',
     'common.copy': 'Kopieren'
   },
@@ -1021,6 +1033,8 @@ const STRINGS = {
     'console.th.usage': 'Usage',
     'console.th.desc': 'Description',
     'console.noOutput': '(aucune sortie)',
+    'console.examples': 'Exemples :',
+    'console.example.resetBosspvp': 'Réinitialiser la simulation neurale',
     'common.refresh': 'Actualiser',
     'common.copy': 'Copier'
   },
@@ -1159,6 +1173,8 @@ const STRINGS = {
     'console.th.usage': 'Uso',
     'console.th.desc': 'Descripción',
     'console.noOutput': '(sin salida)',
+    'console.examples': 'Ejemplos:',
+    'console.example.resetBosspvp': 'Reiniciar Simulación Neural',
     'common.refresh': 'Actualizar',
     'common.copy': 'Copiar'
   },
@@ -1297,6 +1313,8 @@ const STRINGS = {
     'console.th.usage': 'วิธีใช้',
     'console.th.desc': 'คำอธิบาย',
     'console.noOutput': '(ไม่มีผลลัพธ์)',
+    'console.examples': 'ตัวอย่างคำสั่ง:',
+    'console.example.resetBosspvp': 'รีเซ็ตจำลองประสาท',
     'common.refresh': 'รีเฟรช',
     'common.copy': 'คัดลอก'
   },
@@ -1435,6 +1453,8 @@ const STRINGS = {
     'console.th.usage': 'Penggunaan',
     'console.th.desc': 'Keterangan',
     'console.noOutput': '(tanpa keluaran)',
+    'console.examples': 'Contoh:',
+    'console.example.resetBosspvp': 'Reset Simulasi Neural',
     'common.refresh': 'Muat ulang',
     'common.copy': 'Salin'
   }
@@ -2735,6 +2755,7 @@ Object.keys(MOD_STRINGS).forEach((lang) => {
 });
 
 installAccountWorkbenchStrings();
+if (typeof installDormSkinsStrings === 'function') installDormSkinsStrings();
 
 function t(key, ...args) {
   const table = STRINGS[state.lang] || {};
@@ -3622,6 +3643,10 @@ async function renderConsole(prefill) {
       <button id="cmd-run">${esc(t('console.run'))}</button>
       <button id="cmd-clear" class="ghost">${esc(t('console.clear'))}</button>
     </div>
+    <div class="chips" style="margin-bottom: 10px; align-items: center;">
+      <span class="note">${esc(t('console.examples'))}</span>
+      <button type="button" class="chip" data-cmd-example="/bosspvp reset @1">${esc(t('console.example.resetBosspvp'))}: <span class="mono">/bosspvp reset @1</span></button>
+    </div>
     <textarea id="cmd-batch" rows="4" placeholder="${esc(t('console.input'))}"></textarea>
     <pre id="cmd-output" class="output"></pre>
     <h3 class="section">${esc(t('console.commands', commands.length))}</h3>
@@ -3690,6 +3715,13 @@ async function renderConsole(prefill) {
   document.getElementById('cmd-clear').onclick = () => {
     output.innerHTML = '';
   };
+  view.querySelectorAll('[data-cmd-example]').forEach((btn) => {
+    btn.onclick = () => {
+      const quick = document.getElementById('cmd-quick');
+      quick.value = btn.dataset.cmdExample || '';
+      quick.focus();
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -4495,6 +4527,8 @@ async function renderMods() {
     <h3 class="section">${esc(t('mods.section.presets'))}</h3>
     <div class="mod-list">${presets.map(renderModCard).join('')}</div>
 
+    ${typeof renderDormSkinsSlotCard === 'function' ? '<h3 class="section">' + esc(t('dormSkins.slot.section')) + '</h3><div class="mod-list">' + renderDormSkinsSlotCard(snap) + '</div>' : ''}
+
     <h3 class="section">${esc(t('mods.section.custom'))}</h3>
     <div class="mod-list">
       ${customs.length ? customs.map(renderModCard).join('') : '<p class="note">' + esc(t('mods.section.customEmpty')) + '</p>'}
@@ -4631,7 +4665,8 @@ async function renderMods() {
   if (dlActive) {
     clearTimeout(renderMods.pollTimer);
     renderMods.pollTimer = setTimeout(() => {
-      if (location.hash.replace(/^#\/?/, '').split('/')[0] === 'mods') {
+      const segs = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+      if (segs[0] === 'mods' && segs.length === 1) {
         renderMods().catch(reportError);
       }
     }, 1500);
@@ -4664,6 +4699,7 @@ async function route() {
     else if (parts[0] === 'accounts') await renderAccounts(parts[1] ? Number(parts[1]) : undefined);
     else if (parts[0] === 'players') await renderPlayer(Number(parts[1] || 0));
     else if (parts[0] === 'replay') await renderReplay();
+    else if (parts[0] === 'mods' && parts[1] === 'dorm-skins') await renderDormSkinsPage();
     else if (parts[0] === 'mods') await renderMods();
     else if (parts[0] === 'console') await renderConsole();
     else await renderOverview();

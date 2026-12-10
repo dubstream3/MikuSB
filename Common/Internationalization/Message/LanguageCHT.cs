@@ -142,6 +142,7 @@ public class CommandTextCHT
     public LuaTextCHT Lua { get; } = new();
     public MoneyTextCHT Money { get; } = new();
     public QuestTextCHT Quest { get; } = new();
+    public BossPvpTextCHT BossPvp { get; } = new();
     public ItemTextCHT Item { get; } = new();
 }
 
@@ -204,6 +205,16 @@ public class QuestTextCHT
     public string Desc => "一鍵完成全部任務關卡（測試用）";
 
     public string Usage => "用法：/quest complete_all <1|0|on|off>";
+}
+
+/// <summary>
+///     path: Game.Command.BossPvp
+/// </summary>
+public class BossPvpTextCHT
+{
+    public string Desc => "重置精神擬境的挑戰次數、進度與積分記錄";
+
+    public string Usage => "用法：/bosspvp reset [@uid]";
 }
 
 /// <summary>

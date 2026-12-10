@@ -1876,6 +1876,26 @@ public static class DlcClientPatches
         local okC, cC = pcall(require, [[UMG.Dlc3.Widgets.uw_dlc3_level_common]])
         if okC then patchCommon(cC) end
         end
+        local function dialoguertfix()
+        local function patchDlg(cls)
+        if type(cls) ~= [[table]] or type(cls.OnClose) ~= [[function]] or cls.bMikuRtScaleFix then return end
+        cls.bMikuRtScaleFix = true
+        local oldClose = cls.OnClose
+        cls.OnClose = function(self, ...)
+        if self and self.OldRTScale and self.OldRTScale ~= 100 then
+        self.OldRTScale = 100
+        end
+        return oldClose(self, ...)
+        end
+        end
+        for k, v in pairs(package.loaded) do
+        if type(k) == [[string]] and string.find(string.lower(k), [[umg_dialogue]], 1, true) then
+        patchDlg(v)
+        end
+        end
+        local okD, cD = pcall(require, [[UMG.Dialogue.umg_dialogue]])
+        if okD then patchDlg(cD) end
+        end
         local function ch27storyfix()
         local base = ChapterLevel and type(ChapterLevel.tbLevel) == [[table]] and ChapterLevel.tbLevel[51711]
         local c27 = Chapter and Chapter.tbMain and Chapter.tbMain[1] and Chapter.tbMain[1][27]
@@ -2674,6 +2694,7 @@ public static class DlcClientPatches
         local lname = string.lower(inName)
         if lname == [[darkzonemap]] or lname == [[dlc3bigmap]] or lname == [[fight]] then dzmapfix()
         elseif lname == [[dlc3story]] then dlc3storyfix()
+        elseif lname == [[dialogue]] then dialoguertfix()
         elseif lname == [[rikidlc]] then dzrikifix()
         elseif lname == [[dungeonsdefend]] or lname == [[defensemaindlc1]] or lname == [[defensedifficulty]] then deflegacyui() end
         local _, a2 = ...
@@ -2795,6 +2816,7 @@ public static class DlcClientPatches
         chopenhook()
         d1storyhook()
         dlc3storyfix()
+        dialoguertfix()
         ch27storyfix()
         npclangfix()
         dzinteractfix()
