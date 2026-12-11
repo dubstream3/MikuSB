@@ -361,8 +361,8 @@ public static class ModCatalogStore
                     {
                         ["Patch_DLC1-4_Extend_100_P.pak"] = new()
                         {
-                            Size = 293337491,
-                            Sha256 = "73e5d1086469782dff65b7f30eb838974ff7545e64aba0835d3d2bc0dcb69f06"
+                            Size = 293352513,
+                            Sha256 = "bc15603ab940386c573dd1a79f7e18d79698b3bf0354e69152602ee5c0183fd5"
                         }
                     },
                     PlaceholderNote = ""
