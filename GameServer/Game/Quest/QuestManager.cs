@@ -332,13 +332,23 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager(player)
         int starMask,
         uint seed)
     {
-        if (seed == 0 || starMask < 0 || starMask > LevelStarMask ||
+        if (seed == 0 || starMask > LevelStarMask ||
             !Player.IsLevelSession(levelType, levelId, seed))
             return null;
 
         var levelConfig = ResolveLevelConfig(levelType, levelId);
         if (levelConfig == null)
             return null;
+
+        // ULevelStarTaskManager::GetStarTaskResultCache() returns -1 when a level defines no star
+        // tasks (e.g. Role plot stages like 41788..41790 and StarCondition-less Role/Daily stages).
+        if (starMask < 0)
+        {
+            if (starMask != -1 || (!levelConfig.IsPlot() && levelConfig.HasStarCondition()))
+                return null;
+
+            starMask = 0;
+        }
 
         await settlementLock.WaitAsync();
         try

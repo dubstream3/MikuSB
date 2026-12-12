@@ -74,7 +74,8 @@ public static class UpdateService
     // 0.0.3: keys shop/goods.json by ShopId:GoodsId, syncs shop_tab.json, and adds DLC 1-4 replay key art.
     // 0.0.4: adds Dlc2Orig/ and Dlc3Orig/ era overlay bundles (1.2 Dark01 & 1.3 original plots/Dlc03).
     // 0.0.5: syncs DLC 35/36 activity, gacha, defend, seasonboss, mission, online, and vircapture schedules to 3.6 retail tables.
-    public const string ResourceDataVersion = "0.0.5";
+    // 0.0.6: adds Fritia Sparkdrive (1441) role chapter and plot levels 41788-41790, plus Ch.27 archive plot levels 51712/51713.
+    public const string ResourceDataVersion = "0.0.6";
     private const string ResourceVersionFileName = ".mikusb-resource-version";
 
     private static UpdateCheck _lastCheck = new(BuildVersion.Current, null, false, null, 0, null, null);

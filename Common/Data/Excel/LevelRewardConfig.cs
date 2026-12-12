@@ -16,6 +16,20 @@ public static class LevelRewardConfigExtensions
     public static bool IsPlot(this ILevelRewardConfig config) =>
         config.LevelType() is 2 or 7;
 
+    public static bool HasStarCondition(this ILevelRewardConfig config)
+    {
+        if (!config.ExtraData.TryGetValue("StarCondition", out var token))
+            return false;
+
+        return token.Type switch
+        {
+            JTokenType.Array => token.HasValues,
+            JTokenType.String => !string.IsNullOrWhiteSpace(token.Value<string>()) &&
+                                 token.Value<string>()!.Trim() is not ("{}" or "[]"),
+            _ => false
+        };
+    }
+
     public static uint NextId(this ILevelRewardConfig config) =>
         ReadUInt(config, "NextID");
 
