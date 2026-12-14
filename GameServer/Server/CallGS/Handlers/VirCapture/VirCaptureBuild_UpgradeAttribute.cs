@@ -20,29 +20,29 @@ public class VirCaptureBuild_UpgradeAttribute : CallGSHandler<VirCaptureBuildUpg
     protected override Task<CallGSResult> HandleAsync(CallGSContext context, VirCaptureBuildUpgradeAttributeParam req)
     {
         if (req == null || req.Id <= 0 || req.AttrIndex is <= 0 or > 3)
-            return Task.FromResult(CallGSResult.Error("error.BadParam"));
+            return Task.FromResult(AttrError("error.BadParam", req?.Id ?? 0, req?.AttrIndex ?? 0));
 
         var player = context.Connection.Player!;
         var buildId = (uint)req.Id;
         var attrIndex = (uint)req.AttrIndex;
         var cfg = VirCaptureBuildState.GetBuilding(buildId);
         if (cfg == null || !GameData.VirCaptureOperatingData.TryGetValue(cfg.MapId, out var operate))
-            return Task.FromResult(CallGSResult.Error("error.BadParam"));
+            return Task.FromResult(AttrError("error.BadParam", req.Id, req.AttrIndex));
 
         var level = VirCaptureBuildState.GetBuildValue(player, buildId, VirCaptureBuildState.OffLevel);
         if (level <= 0)
-            return Task.FromResult(CallGSResult.Error("error.condition_limit"));
+            return Task.FromResult(AttrError("error.condition_limit", req.Id, req.AttrIndex));
 
-        var attrLevel = VirCaptureBuildState.AttributeLevel(player, buildId, attrIndex);
+        var attrLevel = Math.Max(1u, VirCaptureBuildState.AttributeLevel(player, buildId, attrIndex));
         if (attrLevel >= cfg.MaxAttributeLevel(attrIndex))
-            return Task.FromResult(CallGSResult.Error("error.condition_limit"));
+            return Task.FromResult(AttrError("error.condition_limit", req.Id, req.AttrIndex));
 
         var sync = new NtfSyncPlayer();
         var cost = cfg.AttributeUpgradeCost(attrIndex, attrLevel);
         if (!VirCaptureBuildState.TryPay(player, operate.CashId, cost, sync, out var error))
         {
             Log.Info($"build {buildId} attr {attrIndex} level {attrLevel} denied: {error} (need {cost})");
-            return Task.FromResult(CallGSResult.Error(error, sync));
+            return Task.FromResult(AttrError(error, req.Id, req.AttrIndex, sync));
         }
 
         VirCaptureBuildState.SetBuildValue(player, buildId,
@@ -58,6 +58,14 @@ public class VirCaptureBuild_UpgradeAttribute : CallGSHandler<VirCaptureBuildUpg
         Log.Info($"build {buildId} attr {attrIndex} level {attrLevel} -> {attrLevel + 1} cost {cost}");
         return Task.FromResult(CallGSResult.Ok(rsp.ToJsonString(), sync));
     }
+
+    private static CallGSResult AttrError(string code, int buildId, int attrIndex, NtfSyncPlayer? sync = null) =>
+        CallGSResult.Ok(new JsonObject
+        {
+            ["sErr"] = code,
+            ["nId"] = buildId,
+            ["nAttrIndx"] = attrIndex
+        }.ToJsonString(), sync);
 }
 
 public class VirCaptureBuildUpgradeAttributeParam

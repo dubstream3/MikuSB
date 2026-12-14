@@ -23,7 +23,7 @@ public class VirCaptureTask_DoRandom : CallGSHandler<VirCaptureTaskDoRandomParam
     {
         if (req == null || req.MapId <= 0)
         {
-            return Task.FromResult(CallGSResult.Error("error.BadParam"));
+            return Task.FromResult(VirCaptureTaskState.Error("error.BadParam"));
         }
 
         var player = context.Connection.Player!;
@@ -31,20 +31,20 @@ public class VirCaptureTask_DoRandom : CallGSHandler<VirCaptureTaskDoRandomParam
         if (!VirCaptureTaskState.HostsMissions(mapId) ||
             !GameData.VirCaptureCaptureRegionData.TryGetValue(mapId, out var region))
         {
-            return Task.FromResult(CallGSResult.Error("error.BadParam"));
+            return Task.FromResult(VirCaptureTaskState.Error("error.BadParam"));
         }
 
         var mapLevel = VirCaptureTaskState.GetMapLevel(player, mapId);
         if (mapLevel <= 0)
         {
-            return Task.FromResult(CallGSResult.Error("error.condition_limit"));
+            return Task.FromResult(VirCaptureTaskState.Error("error.condition_limit"));
         }
 
         var maxPos = Math.Min(region.MaxRandomQuest, (uint)VirCaptureTaskState.MaxSlots);
         var pos = VirCaptureTaskState.FindFreeSlot(player, mapId, 2, maxPos);
         if (pos == 0)
         {
-            return Task.FromResult(CallGSResult.Error("error.condition_limit"));
+            return Task.FromResult(VirCaptureTaskState.Error("error.condition_limit"));
         }
 
         var occupied = new HashSet<uint>();
@@ -72,7 +72,7 @@ public class VirCaptureTask_DoRandom : CallGSHandler<VirCaptureTaskDoRandomParam
         if (candidates.Count == 0)
         {
             Log.Info($"map {mapId} level {mapLevel} pool {region.QuestPoolId}: no random mission candidate");
-            return Task.FromResult(CallGSResult.Error("error.condition_limit"));
+            return Task.FromResult(VirCaptureTaskState.Error("error.condition_limit"));
         }
 
         var totalWeight = candidates.Sum(c => c.GetWeight(mapLevel));

@@ -29,6 +29,8 @@ internal static class VirCaptureBuildState
     public const uint OffDailyOperate = 2;
     public const uint OffDailyOperateDate = 4;
     public const uint OffLevelOperate = 3;
+    public const uint OffGlobalBuffStart = 11;
+    public const uint MaxGlobalBuff = 20;
 
     public static readonly Dictionary<uint, int> MapIndex = new() { [326] = 0 };
 
@@ -77,23 +79,51 @@ internal static class VirCaptureBuildState
         GetBuildValue(player, buildId, OffWorker1 + slot - 1);
 
     /// <summary>
-    /// Base revenue of one building, without the buff and staff-attribute layers.
-    /// Attribute satisfaction is compared with <c>OrginNeed[level]</c>, and the earnings bonus
-    /// applies once all three current attributes are satisfied (the client does the same).
+    /// Base revenue of one building (building attributes + assigned staff attributes vs
+    /// <c>OrginNeed[level - 1]</c>, minus building operate cost and assigned staff salaries;
+    /// global/staff/building buffs are not applied here). Also outputs <paramref name="operateTier"/>
+    /// (0..3 satisfied attributes) for Type 19 mission checks.
     /// </summary>
-    public static long BaseRevenue(PlayerInstance player, VirCaptureBuildingExcel cfg, uint level, long earningsBonus, out long cost)
+    public static long BaseRevenue(
+        PlayerInstance player,
+        VirCaptureBuildingExcel cfg,
+        uint level,
+        long earningsBonus,
+        out long cost,
+        out uint operateTier)
     {
         cost = cfg.CostAt(level);
-        var satisfied = 0;
+        var staffAttrs = new long[MaxAttr];
+        long staffSalary = 0;
+        for (var slot = 1u; slot <= MaxWorker; slot++)
+        {
+            var staffId = Worker(player, cfg.Id, slot);
+            if (staffId == 0 || VirCaptureStaffState.WorkBuilding(player, staffId) != cfg.Id)
+                continue;
+
+            var staffCfg = VirCaptureStaffState.Config(staffId);
+            var staffLevel = VirCaptureStaffState.Level(player, staffId);
+            if (staffCfg == null || staffLevel == 0)
+                continue;
+
+            staffSalary += staffCfg.SalaryAt(staffLevel);
+            for (var i = 0; i < MaxAttr; i++)
+                staffAttrs[i] += staffCfg.PropertyValue((uint)(i + 1), staffLevel);
+        }
+
+        cost += staffSalary;
+        var needRow = cfg.NeedAt(level);
+        var satisfied = 0u;
         for (var i = 1u; i <= MaxAttr; i++)
         {
-            var need = level < cfg.OrginNeed.Count && i <= cfg.OrginNeed[(int)level].Count
-                ? cfg.OrginNeed[(int)level][(int)(i - 1)]
-                : 0;
-            if (need > 0 && cfg.AttributeValue(i, AttributeLevel(player, cfg.Id, i)) >= need)
+            var need = needRow != null && i <= needRow.Count ? needRow[(int)(i - 1)] : 0;
+            var attrLv = Math.Max(1u, AttributeLevel(player, cfg.Id, i));
+            var totalAttr = cfg.AttributeValue(i, attrLv) + staffAttrs[i - 1];
+            if (need > 0 && totalAttr >= need)
                 satisfied++;
         }
 
+        operateTier = satisfied;
         var income = cfg.IncomeAt(level);
         if (satisfied >= MaxAttr)
             income += (long)(income * earningsBonus * 0.0001d);
@@ -101,9 +131,14 @@ internal static class VirCaptureBuildState
         return income - cost;
     }
 
-    public static long MapRevenue(PlayerInstance player, uint mapId, out long cost)
+    public static long MapRevenue(
+        PlayerInstance player,
+        uint mapId,
+        out long cost,
+        out Dictionary<uint, uint> buildingTiers)
     {
         cost = 0;
+        buildingTiers = [];
         if (!GameData.VirCaptureOperatingData.TryGetValue(mapId, out var operate))
             return 0;
 
@@ -113,8 +148,9 @@ internal static class VirCaptureBuildState
             var level = GetBuildValue(player, cfg.Id, OffLevel);
             if (level == 0)
                 continue;
-            revenue += BaseRevenue(player, cfg, level, operate.EarningsBonus, out var buildingCost);
+            revenue += BaseRevenue(player, cfg, level, operate.EarningsBonus, out var buildingCost, out var tier);
             cost += buildingCost;
+            buildingTiers[cfg.Id] = tier;
         }
 
         return revenue;
@@ -148,6 +184,7 @@ internal static class VirCaptureBuildState
 
         attr.Val = (uint)(attr.Val - (ulong)amount);
         player.Attributes.SyncTo(sync, attr);
+        VirCaptureTaskState.OnCashSpent(player, cashId, (ulong)amount, sync);
         return true;
     }
 
@@ -160,6 +197,38 @@ internal static class VirCaptureBuildState
         var attr = player.Attributes.GetOrCreate(AttrIds.Currency.GroupId, sid);
         attr.Val = (uint)Math.Min(uint.MaxValue, attr.Val + (ulong)amount);
         player.Attributes.SyncTo(sync, attr);
+    }
+
+    /// <summary>
+    /// Stores a blueprint island global buff in gid 161 offsets 11..30 (bit0..15 = buffId,
+    /// bit16..31 = usedCount, client VirCaptureBuild.lua:110-118). Re-granting an existing
+    /// buff resets its used counter to 0 rather than consuming a second slot.
+    /// </summary>
+    public static bool GrantGlobalBuff(PlayerInstance player, uint mapId, uint buffId, NtfSyncPlayer sync)
+    {
+        if (!HostsBuildings(mapId) || buffId == 0 || buffId > 0xFFFFu)
+            return false;
+
+        uint? emptyOffset = null;
+        for (var i = 0u; i < MaxGlobalBuff; i++)
+        {
+            var offset = OffGlobalBuffStart + i;
+            var currentId = GetMapValue(player, mapId, offset) & 0xFFFFu;
+            if (currentId == buffId)
+            {
+                SetMapValue(player, mapId, offset, buffId, sync);
+                return true;
+            }
+
+            if (emptyOffset == null && currentId == 0)
+                emptyOffset = offset;
+        }
+
+        if (emptyOffset == null)
+            return false;
+
+        SetMapValue(player, mapId, emptyOffset.Value, buffId, sync);
+        return true;
     }
 
     public static void LogDenied(string scope, string reason) => Log.Info($"{scope} denied: {reason}");

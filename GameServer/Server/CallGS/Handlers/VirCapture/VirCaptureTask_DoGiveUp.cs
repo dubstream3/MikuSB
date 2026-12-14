@@ -16,7 +16,7 @@ public class VirCaptureTask_DoGiveUp : CallGSHandler<VirCaptureTaskDoGiveUpParam
     {
         if (req == null || req.MissionId <= 0 || req.MapId <= 0)
         {
-            return Task.FromResult(CallGSResult.Error("error.BadParam"));
+            return Task.FromResult(VirCaptureTaskState.Error("error.BadParam"));
         }
 
         var player = context.Connection.Player!;
@@ -26,7 +26,7 @@ public class VirCaptureTask_DoGiveUp : CallGSHandler<VirCaptureTaskDoGiveUpParam
         var pos = VirCaptureTaskState.FindSlotOfTask(player, mapId, missionId);
         if (pos == 0)
         {
-            return Task.FromResult(CallGSResult.Error("error.BadParam"));
+            return Task.FromResult(VirCaptureTaskState.Error("error.BadParam"));
         }
 
         var sync = new NtfSyncPlayer();

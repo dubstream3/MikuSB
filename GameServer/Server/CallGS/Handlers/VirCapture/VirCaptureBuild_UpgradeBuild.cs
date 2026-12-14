@@ -21,36 +21,51 @@ public class VirCaptureBuild_UpgradeBuild : CallGSHandler<VirCaptureBuildUpgrade
     protected override Task<CallGSResult> HandleAsync(CallGSContext context, VirCaptureBuildUpgradeBuildParam req)
     {
         if (req == null || req.Id <= 0)
-            return Task.FromResult(CallGSResult.Error("error.BadParam"));
+            return Task.FromResult(BuildError("error.BadParam", req?.Id ?? 0));
 
         var player = context.Connection.Player!;
         var buildId = (uint)req.Id;
         var cfg = VirCaptureBuildState.GetBuilding(buildId);
         if (cfg == null || !GameData.VirCaptureOperatingData.TryGetValue(cfg.MapId, out var operate))
-            return Task.FromResult(CallGSResult.Error("error.BadParam"));
+            return Task.FromResult(BuildError("error.BadParam", req.Id));
 
         if (VirCaptureBuildState.GetMapLevel(player, cfg.MapId) <= 0)
-            return Task.FromResult(CallGSResult.Error("error.condition_limit"));
+            return Task.FromResult(BuildError("error.condition_limit", req.Id));
 
         var level = VirCaptureBuildState.GetBuildValue(player, buildId, VirCaptureBuildState.OffLevel);
         if (level >= cfg.MaxLevel)
-            return Task.FromResult(CallGSResult.Error("error.condition_limit"));
+            return Task.FromResult(BuildError("error.condition_limit", req.Id));
 
         var cost = cfg.UpgradeCost(level);
         var sync = new NtfSyncPlayer();
         if (!VirCaptureBuildState.TryPay(player, operate.CashId, cost, sync, out var error))
         {
             Log.Info($"build {buildId} level {level} -> {level + 1} denied: {error} (need {cost})");
-            return Task.FromResult(CallGSResult.Error(error, sync));
+            return Task.FromResult(BuildError(error, req.Id, sync));
         }
 
-        VirCaptureBuildState.SetBuildValue(player, buildId, VirCaptureBuildState.OffLevel, level + 1, sync);
+        var nextLevel = level + 1;
+        VirCaptureBuildState.SetBuildValue(player, buildId, VirCaptureBuildState.OffLevel, nextLevel, sync);
+        if (level == 0)
+        {
+            // Newly constructed buildings start at attribute level 1 (building.txt Attr1..3[1] has cost 0).
+            for (var attrIdx = 0u; attrIdx < VirCaptureBuildState.MaxAttr; attrIdx++)
+            {
+                if (VirCaptureBuildState.GetBuildValue(player, buildId, VirCaptureBuildState.OffAttr1 + attrIdx) == 0)
+                    VirCaptureBuildState.SetBuildValue(player, buildId, VirCaptureBuildState.OffAttr1 + attrIdx, 1, sync);
+            }
+        }
+
+        VirCaptureTaskState.OnBuildingUpgraded(player, cfg, nextLevel, sync);
         DatabaseHelper.SaveDatabaseType(player.Data);
 
-        var rsp = new JsonObject { ["nId"] = (int)buildId, ["nLevel"] = (int)(level + 1) };
-        Log.Info($"build {buildId} level {level} -> {level + 1} cost {cost}");
+        var rsp = new JsonObject { ["nId"] = (int)buildId, ["nLevel"] = (int)nextLevel };
+        Log.Info($"build {buildId} level {level} -> {nextLevel} cost {cost}");
         return Task.FromResult(CallGSResult.Ok(rsp.ToJsonString(), sync));
     }
+
+    private static CallGSResult BuildError(string code, int buildId, NtfSyncPlayer? sync = null) =>
+        CallGSResult.Ok(new JsonObject { ["sErr"] = code, ["nId"] = buildId }.ToJsonString(), sync);
 }
 
 public class VirCaptureBuildUpgradeBuildParam

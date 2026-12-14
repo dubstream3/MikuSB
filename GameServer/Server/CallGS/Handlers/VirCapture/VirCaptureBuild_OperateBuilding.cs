@@ -40,7 +40,7 @@ public class VirCaptureBuild_OperateBuilding : CallGSHandler<VirCaptureBuildOper
         if (daily >= DefaultDailyLimit)
             return Task.FromResult(CallGSResult.Error("error.condition_limit", sync));
 
-        var revenue = VirCaptureBuildState.MapRevenue(player, mapId, out var cost);
+        var revenue = VirCaptureBuildState.MapRevenue(player, mapId, out var cost, out var buildingTiers);
         VirCaptureBuildState.AddCash(player, operate.CashId, revenue, sync);
 
         VirCaptureBuildState.SetMapValue(player, mapId, VirCaptureBuildState.OffTotalOperate,
@@ -48,6 +48,7 @@ public class VirCaptureBuild_OperateBuilding : CallGSHandler<VirCaptureBuildOper
         VirCaptureBuildState.SetMapValue(player, mapId, VirCaptureBuildState.OffDailyOperate, daily + 1, sync);
         VirCaptureBuildState.SetMapValue(player, mapId, VirCaptureBuildState.OffLevelOperate,
             VirCaptureBuildState.GetMapValue(player, mapId, VirCaptureBuildState.OffLevelOperate) + 1, sync);
+        VirCaptureTaskState.OnOperateCompleted(player, mapId, buildingTiers, sync);
         DatabaseHelper.SaveDatabaseType(player.Data);
 
         var rsp = new JsonObject

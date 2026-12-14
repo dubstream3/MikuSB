@@ -42,6 +42,14 @@ internal static class VirCaptureRewardHelper
         var level = reward[3];
         var count = Math.Max(1u, reward[4]);
 
+        if (TryResolveCashId(reward[0], detail, particular, level, out var cashId))
+        {
+            // Currency items such as blueprint coin [4,1,6,14] (CashId 55) or silver [4,3,1,1]
+            // live in gid 1 (sid = cashId * 2 + 1), not in inventory_data.Items.
+            VirCaptureBuildState.AddCash(player, cashId, count, sync);
+            return true;
+        }
+
         switch (itemType)
         {
             case ItemTypeEnum.TYPE_CARD:
@@ -231,6 +239,36 @@ internal static class VirCaptureRewardHelper
         };
         inventory.Items[item.UniqueId] = item;
         return item;
+    }
+
+    private static bool TryResolveCashId(uint genre, uint detail, uint particular, uint level, out uint cashId)
+    {
+        var needle = $"{genre},{detail},{particular},{level}";
+        foreach (var entry in GameData.CashData.Values)
+        {
+            if (entry.Id == 0 || entry.GdplRaw == null)
+                continue;
+
+            if (entry.GdplRaw.Type == JTokenType.String
+                && string.Equals(entry.GdplRaw.Value<string>()?.Trim(), needle, StringComparison.Ordinal))
+            {
+                cashId = entry.Id;
+                return true;
+            }
+
+            if (entry.GdplRaw is JArray arr && arr.Count >= 4
+                && ToUInt(arr[0]) == genre
+                && ToUInt(arr[1]) == detail
+                && ToUInt(arr[2]) == particular
+                && ToUInt(arr[3]) == level)
+            {
+                cashId = entry.Id;
+                return true;
+            }
+        }
+
+        cashId = 0;
+        return false;
     }
 
     public static uint ToUInt(JToken? token)

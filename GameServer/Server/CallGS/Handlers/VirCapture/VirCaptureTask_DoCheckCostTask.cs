@@ -21,7 +21,7 @@ public class VirCaptureTask_DoCheckCostTask : CallGSHandler<VirCaptureTaskDoChec
     {
         if (req == null || req.MapId <= 0)
         {
-            return Task.FromResult(CallGSResult.Error("error.BadParam"));
+            return Task.FromResult(VirCaptureTaskState.Error("error.BadParam"));
         }
 
         var player = context.Connection.Player!;
@@ -29,25 +29,27 @@ public class VirCaptureTask_DoCheckCostTask : CallGSHandler<VirCaptureTaskDoChec
 
         if (!GameData.VirCaptureOperatingData.TryGetValue(mapId, out var operate))
         {
-            return Task.FromResult(CallGSResult.Error("error.BadParam"));
+            return Task.FromResult(VirCaptureTaskState.Error("error.BadParam"));
         }
 
         var mapLevel = VirCaptureTaskState.GetMapLevel(player, mapId);
         if (mapLevel <= 0 || mapLevel > operate.TaskId.Count)
         {
-            return Task.FromResult(CallGSResult.Error("error.condition_limit"));
+            return Task.FromResult(VirCaptureTaskState.Error("error.condition_limit"));
         }
 
         var missionId = operate.TaskId[(int)(mapLevel - 1)];
         var cfg = VirCaptureTaskState.GetTask(missionId);
         if (cfg == null || !VirCaptureTaskState.PreReceived(player, cfg))
         {
-            return Task.FromResult(CallGSResult.Error("error.condition_limit"));
+            return Task.FromResult(VirCaptureTaskState.Error("error.condition_limit"));
         }
 
         var sync = new NtfSyncPlayer();
         if (VirCaptureTaskState.GetSlotTask(player, mapId, VirCaptureTaskState.RandomPosCost) == 0)
         {
+            // Cost rescue missions (9000..9004) are repeatable when the island goes broke.
+            VirCaptureTaskState.Clear(player, missionId, sync);
             VirCaptureTaskState.SetSlotTask(player, mapId, VirCaptureTaskState.RandomPosCost, missionId, sync);
             DatabaseHelper.SaveDatabaseType(player.Data);
             Log.Info($"map {mapId} level {mapLevel}: cost mission {missionId} placed in slot 1");

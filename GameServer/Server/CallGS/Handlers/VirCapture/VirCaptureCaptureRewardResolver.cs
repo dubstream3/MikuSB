@@ -12,17 +12,29 @@ internal static class VirCaptureCaptureRewardResolver
 
     public static List<uint>? ResolveGdpl(VirCaptureCaptureRegionExcel captureRegion, uint regionId)
     {
+        return TryResolve(captureRegion, regionId, out var gdpl) ? gdpl : null;
+    }
+
+    /// <summary>
+    /// Resolves a region entry from <c>region_info.json</c>. Returns <c>false</c> when
+    /// <paramref name="regionId"/> does not exist in the map's region table; returns <c>true</c>
+    /// even when the region has no monster card reward (for example blueprint island task and
+    /// dungeon regions whose <c>Rewards1</c> column is intentionally empty).
+    /// </summary>
+    public static bool TryResolve(VirCaptureCaptureRegionExcel captureRegion, uint regionId, out List<uint>? gdpl)
+    {
+        gdpl = null;
         if (string.IsNullOrWhiteSpace(captureRegion.LevelRegionName))
-            return null;
+            return false;
 
         var regionMap = GetOrLoadRegionMap(captureRegion.LevelRegionName);
         if (!regionMap.TryGetValue(regionId, out var regionReward))
-            return null;
+            return false;
 
-        if (regionReward.PalType == 2)
-            return GetOrLoadBossMap(captureRegion.LevelRegionName).GetValueOrDefault(regionId);
-
-        return regionReward.Rewards1;
+        gdpl = regionReward.PalType == 2
+            ? GetOrLoadBossMap(captureRegion.LevelRegionName).GetValueOrDefault(regionId)
+            : regionReward.Rewards1;
+        return true;
     }
 
     private static Dictionary<uint, VirCaptureLevelRegionReward> GetOrLoadRegionMap(string mapName)

@@ -41,10 +41,33 @@ public class VirCaptureLevel_SaveCapture : CallGSHandler<VirCaptureSaveCapturePa
             return CallGSResult.Error("error.BadParam");
         }
 
-        var rewardGdpl = VirCaptureCaptureRewardResolver.ResolveGdpl(captureRegion, (uint)req.RegionId);
-        if (rewardGdpl == null || rewardGdpl.Count < 4 || rewardGdpl[0] != (uint)ItemTypeEnum.TYPE_MONSTER_CARD)
+        if (!VirCaptureCaptureRewardResolver.TryResolve(captureRegion, (uint)req.RegionId, out var rewardGdpl))
         {
             return CallGSResult.Error("error.BadParam", sync);
+        }
+
+        var hasMonsterCard = rewardGdpl != null
+            && rewardGdpl.Count >= 4
+            && rewardGdpl[0] == (uint)ItemTypeEnum.TYPE_MONSTER_CARD;
+
+        if (!hasMonsterCard)
+        {
+            // Blueprint island capture tasks (e.g. map 326 main101 region 512) and build dungeons
+            // (RegionType 2/8/23, plus 5810/1106) intentionally leave Rewards1 empty in region_info:
+            // the client expects a card-less ack so CatchPalRsp can finish the task, and Type 18
+            // mission progress must advance here because SetPointState suppresses the follow-up SaveFightData.
+            VirCaptureStateHelper.SetPointState(player, (uint)req.LevelId, (uint)req.RegionId, 2u, sync);
+            VirCaptureTaskState.AdvanceType18ForPoint(player, (uint)req.LevelId, (uint)req.RegionId, sync);
+
+            var cardlessResponse = new JsonObject
+            {
+                ["nLevelID"] = req.LevelId,
+                ["nRegionId"] = req.RegionId
+            };
+            TryGrantDungeonGold(player, (uint)req.LevelId, req.TaskId, req.Gold, sync, cardlessResponse);
+
+            DatabaseHelper.SaveDatabaseType(player.Data);
+            return CallGSResult.Ok(cardlessResponse.ToJsonString(), sync);
         }
 
         var act = ResolveCurrentAct(player);
@@ -54,7 +77,7 @@ public class VirCaptureLevel_SaveCapture : CallGSHandler<VirCaptureSaveCapturePa
             return CallGSResult.Error("vircapture.vircapture_base22", sync);
         }
 
-        var rewardColor = ResolveRewardColor(rewardGdpl);
+        var rewardColor = ResolveRewardColor(rewardGdpl!);
         if (IsColorLimitReached(player, act, rewardColor))
         {
             var colorError = new JsonObject
@@ -66,9 +89,10 @@ public class VirCaptureLevel_SaveCapture : CallGSHandler<VirCaptureSaveCapturePa
         }
 
         VirCaptureStateHelper.SetPointState(player, (uint)req.LevelId, (uint)req.RegionId, 2u, sync);
+        VirCaptureTaskState.AdvanceType18ForPoint(player, (uint)req.LevelId, (uint)req.RegionId, sync);
 
         var grantedItem = await player.InventoryManager.AddMonsterCardItem(
-            rewardGdpl[1],
+            rewardGdpl![1],
             rewardGdpl[2],
             rewardGdpl[3],
             sendPacket: false);
@@ -244,6 +268,32 @@ public class VirCaptureLevel_SaveCapture : CallGSHandler<VirCaptureSaveCapturePa
             .FirstOrDefault();
     }
 
+    private static void TryGrantDungeonGold(
+        MikuSB.GameServer.Game.Player.PlayerInstance player,
+        uint mapId,
+        int taskId,
+        long reportedGold,
+        NtfSyncPlayer sync,
+        JsonObject response)
+    {
+        if (taskId <= 0 || !GameData.VirCaptureOperatingData.TryGetValue(mapId, out var operate))
+            return;
+
+        var taskCfg = VirCaptureTaskState.GetTask((uint)taskId);
+        if (taskCfg?.GoldLimit is not JArray limits || limits.Count < 3)
+            return;
+
+        var goldMin = VirCaptureRewardHelper.ToUInt(limits[1]);
+        var goldMax = VirCaptureRewardHelper.ToUInt(limits[2]);
+        if (goldMax == 0)
+            return;
+
+        var clamped = Math.Clamp(reportedGold, goldMin, goldMax);
+        VirCaptureBuildState.AddCash(player, operate.CashId, clamped, sync);
+        response["nTaskId"] = taskId;
+        response["tbCash"] = new JsonArray((int)operate.CashId, clamped);
+    }
+
     private static DateTime? ParseConfigTime(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -271,4 +321,10 @@ public sealed class VirCaptureSaveCaptureParam
 
     [JsonPropertyName("nRegionId")]
     public int RegionId { get; set; }
+
+    [JsonPropertyName("nTaskId")]
+    public int TaskId { get; set; }
+
+    [JsonPropertyName("nGold")]
+    public long Gold { get; set; }
 }

@@ -42,6 +42,7 @@ public class VirCaptureStaff_Upgrade : CallGSHandler<VirCaptureStaffUpgradeParam
         }
 
         VirCaptureStaffState.Set(player, staffId, VirCaptureStaffState.OffLevel, level + 1, sync);
+        VirCaptureTaskState.OnStaffUpgraded(player, sync);
         DatabaseHelper.SaveDatabaseType(player.Data);
         Log.Info($"staff {staffId} level {level} -> {level + 1} cost {cost}");
         return Task.FromResult(CallGSResult.Ok(new JsonObject { ["nStaffId"] = (int)staffId }.ToJsonString(), sync));

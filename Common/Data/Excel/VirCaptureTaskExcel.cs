@@ -30,6 +30,8 @@ public class VirCaptureTaskExcel : ExcelResource
     [JsonProperty("Condition")] public JToken? Condition { get; set; }
     [JsonProperty("BuildID")] public JToken? BuildId { get; set; }
     [JsonProperty("StaffID")] public JToken? StaffId { get; set; }
+    /// <summary>Optional [base, min, max] coin bounds for blueprint dungeon gold tasks (PalManage.TryCollectReward).</summary>
+    [JsonProperty("GoldLimit")] public JToken? GoldLimit { get; set; }
 
     public override uint GetId() => Id;
 

@@ -46,6 +46,7 @@ public class VirCaptureStaff_Recruit : CallGSHandler<VirCaptureStaffRecruitParam
         }
 
         VirCaptureStaffState.Set(player, staffId, VirCaptureStaffState.OffLevel, 1, sync);
+        VirCaptureTaskState.OnStaffCountChanged(player, sync);
         DatabaseHelper.SaveDatabaseType(player.Data);
         Log.Info($"staff {staffId} recruited on map {offer.MapId} for {offer.Money}");
         return Task.FromResult(CallGSResult.Ok(new JsonObject { ["nStaffId"] = (int)staffId }.ToJsonString(), sync));

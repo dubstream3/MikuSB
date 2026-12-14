@@ -27,18 +27,22 @@ public class VirCaptureBuildingExcel : ExcelResource
     [JsonIgnore] public List<List<long>> OrginNeed { get; private set; } = [];
     [JsonIgnore] public List<List<KeyValuePair<uint, uint>>> Attributes { get; private set; } = [];
 
-    [JsonIgnore] public uint MaxLevel => (uint)Math.Max(0, OrginInCome.Count - 1);
+    [JsonIgnore] public uint MaxLevel => (uint)OrginInCome.Count;
 
     public override uint GetId() => Id;
 
-    public long IncomeAt(uint level) => level < OrginInCome.Count ? OrginInCome[(int)level] : 0;
+    public long IncomeAt(uint level) => level >= 1 && level <= OrginInCome.Count ? OrginInCome[(int)(level - 1)] : 0;
 
-    public long CostAt(uint level) => level < OpeCost.Count ? OpeCost[(int)level] : 0;
+    public long CostAt(uint level) => level >= 1 && level <= OpeCost.Count ? OpeCost[(int)(level - 1)] : 0;
 
-    /// <summary>Coin price of moving from <paramref name="level"/> to the next level.</summary>
-    public long UpgradeCost(uint level) => level + 1 < BuildLevel.Count ? BuildLevel[(int)(level + 1)] : 0;
+    /// <summary>Coin price of moving from <paramref name="level"/> to the next level (0 -> 1 is BuildLevel[0]).</summary>
+    public long UpgradeCost(uint level) => level < BuildLevel.Count ? BuildLevel[(int)level] : 0;
 
-    public long AttributeEarningAt(uint level) => level < AttributeEarnings.Count ? AttributeEarnings[(int)level] : 0;
+    public long AttributeEarningAt(uint level) =>
+        level >= 1 && level <= AttributeEarnings.Count ? AttributeEarnings[(int)(level - 1)] : 0;
+
+    public IReadOnlyList<long>? NeedAt(uint level) =>
+        level >= 1 && level <= OrginNeed.Count ? OrginNeed[(int)(level - 1)] : null;
 
     public long AttributeUpgradeCost(uint attributeIndex, uint attributeLevel)
     {
