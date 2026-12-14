@@ -1,6 +1,7 @@
 using MikuSB.Data;
 using MikuSB.Data.Excel;
 using MikuSB.GameServer.Game.Player;
+using MikuSB.GameServer.Server.CallGS.Handlers.Fishing;
 using MikuSB.Proto;
 using MikuSB.Util;
 using System.Globalization;
@@ -32,6 +33,7 @@ public class VirCapture_CheckOpenAct : CallGSHandler
 
         SetAttr(player, ActIdSid, act.Id, sync);
         EnsureMinAttr(player, CurLevelSid, 1, sync);
+        FishingStateHelper.EnsureActiveActivity(player, sync);
 
         // nAwardTime is a settle time the client only accepts when it is later than
         // the period end, so falling back to the end time keeps the old behaviour.

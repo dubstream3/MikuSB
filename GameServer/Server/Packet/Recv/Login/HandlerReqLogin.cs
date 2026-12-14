@@ -17,6 +17,7 @@ using MikuSB.GameServer.Game.Rogue;
 using MikuSB.GameServer.Server.CallGS;
 using MikuSB.GameServer.Server.CallGS.Handlers.Activity;
 using MikuSB.GameServer.Server.CallGS.Handlers.Dlc;
+using MikuSB.GameServer.Server.CallGS.Handlers.Fishing;
 using MikuSB.GameServer.Server.CallGS.Handlers.Girl;
 using MikuSB.GameServer.Server.CallGS.Handlers.Online;
 using MikuSB.GameServer.Server.CallGS.Handlers.Weapon;
@@ -380,6 +381,7 @@ public class HandlerReqLogin : Handler
         RogueService.SeedPinnedOpenStory(player, sync);
         SevenDayService.Seed(player, sync);
         VigourSupplyService.Seed(player, sync);
+        FishingStateHelper.EnsureActiveActivity(player, sync);
     }
 
     /// <summary>
@@ -596,6 +598,7 @@ public class HandlerReqLogin : Handler
                 ApplyPinnedSeasonBossAct(player, sync);
                 ApplyPinnedAlienDefenseAct(player, sync);
                 BagRogueService.Seed(player, sync);
+                FishingStateHelper.EnsureActiveActivity(player, sync);
                 await player.SendPacket(CmdIds.NtfSyncAttr, sync);
             }
 

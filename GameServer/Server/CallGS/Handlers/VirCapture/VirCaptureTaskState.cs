@@ -366,6 +366,38 @@ internal static class VirCaptureTaskState
             AdvanceType15(player, sync);
     }
 
+    /// <summary>
+    /// Advances Type 21 fishing missions (e.g. Blueprint Island side quest 2121, Param=[1,1,1])
+    /// when FishingServer_EndFishing records a successful catch.
+    /// </summary>
+    public static void OnFishCaught(
+        PlayerInstance player, FishingFishExcel fish, uint rawLength, uint rawWeight, NtfSyncPlayer sync)
+    {
+        var changed = false;
+        foreach (var cfg in GetTasksByType(21))
+        {
+            if (IsReceived(player, cfg.Id) || IsFinished(player, cfg) || !PreReceived(player, cfg))
+                continue;
+
+            var p1 = ReadParamInt(cfg.Param, 0);
+            var p2 = ReadParamInt(cfg.Param, 1);
+            var p3 = ReadParamInt(cfg.Param, 2);
+
+            if ((p1 > 0 && fish.Quality < (uint)p1)
+                || (p2 > 0 && rawLength < (uint)p2)
+                || (p3 > 0 && rawWeight < (uint)p3))
+            {
+                continue;
+            }
+
+            AddProgress(player, cfg.Id, 1, cfg.CheckValue, sync);
+            changed = true;
+        }
+
+        if (changed)
+            AdvanceType15(player, sync);
+    }
+
     /// <summary>Advances Type 5 (island reaches level N, e.g. 5000/5001/5002 air-barrier unlocks).</summary>
     public static void OnMapLevelChanged(PlayerInstance player, uint mapId, uint mapLevel, NtfSyncPlayer sync)
     {

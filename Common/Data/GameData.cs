@@ -72,6 +72,11 @@ public static class GameData
     public static Dictionary<uint, VirCaptureLevelListExcel> VirCaptureLevelListData { get; private set; } = [];
     public static Dictionary<ulong, MonsterCardExcel> MonsterCardData { get; private set; } = [];
     public static Dictionary<uint, FishingFoodExcel> FishingFoodData { get; private set; } = [];
+    public static Dictionary<uint, FishingActivityExcel> FishingActivityData { get; private set; } = [];
+    public static Dictionary<uint, FishingFishExcel> FishingFishData { get; private set; } = [];
+    public static Dictionary<uint, FishingLevelExcel> FishingLevelData { get; private set; } = [];
+    public static Dictionary<uint, FishingNodeExcel> FishingNodeData { get; private set; } = [];
+    public static Dictionary<uint, FishingRikiAwardExcel> FishingRikiAwardData { get; private set; } = [];
     public static Dictionary<uint, VirCaptureTowerExcel> VirCaptureTowerData { get; private set; } = [];
     public static Dictionary<uint, Dictionary<uint, VirCaptureTowerChapterExcel>> VirCaptureTowerChapterData { get; private set; } = [];
     public static Dictionary<uint, VirCaptureTrialExcel> VirCaptureTrialData { get; private set; } = [];
