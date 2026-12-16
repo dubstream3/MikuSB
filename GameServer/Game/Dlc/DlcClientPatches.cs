@@ -1024,6 +1024,50 @@ public static class DlcClientPatches
         end
         return conf
         end
+        if not DLC_Logic.bMikuPreviewPatched then
+        DLC_Logic.bMikuPreviewPatched = true
+        DLC_Logic.CheckShowPreview = function()
+        local tbConf = DLC_Logic.GetCurConf()
+        if not tbConf or not tbConf.sPreview or tbConf.sPreview == [[]] then return false end
+        local plotId = tonumber(tbConf.sPreview) or 0
+        if plotId ~= 0 then
+        local tbInfo = UE and UE.UUMGLibrary and UE.UUMGLibrary.GetPlotInfo and UE.UUMGLibrary.GetPlotInfo(plotId)
+        if not tbInfo or tbInfo.ID == 0 then return false end
+        if UE4 and UE4.UKismetSystemLibrary and UE4.UKismetSystemLibrary.Conv_SoftObjPathToSoftObjRef then
+        local pSoftObj = UE4.UKismetSystemLibrary.Conv_SoftObjPathToSoftObjRef(tbInfo.PlotPath)
+        if not pSoftObj or pSoftObj:IsNull() then return false end
+        local sFullPath = string.gsub(pSoftObj:GetLongPackageName(), [[/Game/]], [[]])
+        if not UE4.UUMGLibrary.IsFileExist(string.format([[%s.uasset]], sFullPath)) then return false end
+        end
+        return true
+        end
+        return true
+        end
+        end
+        local function patchMainPreview(cls)
+        if type(cls) ~= [[table]] or type(cls.ShowBtnDlc) ~= [[function]] or cls.bMikuPreviewBtnFix then return end
+        cls.bMikuPreviewBtnFix = true
+        local oldShowBtn = cls.ShowBtnDlc
+        cls.ShowBtnDlc = function(self, ...)
+        local r = oldShowBtn(self, ...)
+        local tbConf = DLC_Logic and DLC_Logic.GetCurConf and DLC_Logic.GetCurConf()
+        if self and self.BtnPreview and WidgetUtils and WidgetUtils.SetVisibleOrCollapsed then
+        if tbConf and tbConf.sPreview and tbConf.sPreview ~= [[]] then
+        WidgetUtils.SetVisibleOrCollapsed(self.BtnPreview, DLC_Logic.CheckShowPreview())
+        else
+        WidgetUtils.Collapsed(self.BtnPreview)
+        end
+        end
+        return r
+        end
+        end
+        for k, v in pairs(package.loaded) do
+        if type(k) == [[string]] and string.find(string.lower(k), [[umg_main]], 1, true) then
+        patchMainPreview(v)
+        end
+        end
+        local okM, cM = pcall(require, [[UMG.Main.umg_main]])
+        if okM then patchMainPreview(cM) end
         end
         dlcwinfix()
         """;
@@ -1861,6 +1905,27 @@ public static class DlcClientPatches
         return r
         end
         end
+        local function patchFormerRecap()
+        if Activity and type(Activity.GetFormerDlcAct) == [[function]] and not Activity.bMikuFormerRecapFix then
+        Activity.bMikuFormerRecapFix = true
+        local oldFormer = Activity.GetFormerDlcAct
+        local tbStoryPreload = {
+        [4] = 8003100, [27] = 8003100,
+        [9] = 13230, [23] = 13230,
+        [14] = 8011200, [29] = 8011200,
+        [19] = 8026100, [36] = 8026100,
+        }
+        Activity.GetFormerDlcAct = function(nID, sType)
+        local r = oldFormer(nID, sType)
+        if r then return r end
+        if sType == [[Story]] and nID and tbStoryPreload[nID] then
+        return { tbCustomData = { Preload = tbStoryPreload[nID] } }
+        end
+        return nil
+        end
+        end
+        end
+        patchFormerRecap()
         for k, v in pairs(package.loaded) do
         if type(k) == [[string]] then
         local lk = string.lower(k)
@@ -1981,6 +2046,14 @@ public static class DlcClientPatches
         end
         local okBase, cBase = pcall(require, [[UMG.DlcCommon.Widgets.uw_dlc_common_level_main_base]])
         if okBase then patchLv34(cBase) end
+        local lv51781 = ChapterLevel and type(ChapterLevel.tbLevel) == [[table]] and ChapterLevel.tbLevel[51781]
+        if type(lv51781) == [[table]] and type(lv51781.tbCondition) == [[table]] and not ChapterLevel.tbLevel[51750] then
+        for _, cond in ipairs(lv51781.tbCondition) do
+        if type(cond) == [[table]] and cond[1] == 2 and cond[2] == 51750 then
+        cond[2] = 16211
+        end
+        end
+        end
         end
         local function rgstamp()
         if not RogueLogic or type(RogueLogic.tbActivitiesCfg) ~= [[table]] then return end
@@ -2693,7 +2766,7 @@ public static class DlcClientPatches
         if type(inName) == [[string]] then
         local lname = string.lower(inName)
         if lname == [[darkzonemap]] or lname == [[dlc3bigmap]] or lname == [[fight]] then dzmapfix()
-        elseif lname == [[dlc3story]] then dlc3storyfix()
+        elseif lname == [[dlc3story]] or lname == [[dlc7story]] or lname == [[dlc11story]] then dlc3storyfix()
         elseif lname == [[dialogue]] then dialoguertfix()
         elseif lname == [[rikidlc]] then dzrikifix()
         elseif lname == [[dungeonsdefend]] or lname == [[defensemaindlc1]] or lname == [[defensedifficulty]] then deflegacyui() end

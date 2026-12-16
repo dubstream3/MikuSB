@@ -145,7 +145,8 @@ public class FishingServer_ConvertFood : CallGSHandler<FishingConvertFoodParam>
         var attr = player.Attributes.GetOrCreate(FishingGroupId, sid);
         var now = (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var startTime = Math.Max(attr.Val, now);
-        attr.Val = checked(startTime + food.EffectTime * count);
+        // food.EffectTime is authored in minutes (e.g. 10 -> 10m), while attr.Val is a Unix second timestamp.
+        attr.Val = checked(startTime + food.EffectTime * 60 * count);
         player.Attributes.SyncTo(sync, attr);
     }
 

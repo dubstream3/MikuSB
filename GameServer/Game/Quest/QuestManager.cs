@@ -538,7 +538,28 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager(player)
             .Select(level => level.ID)
             .ToArray();
 
-        return predecessorIds.Length == 0 || predecessorIds.Any(id => GetPassCount(id) > 0);
+        if (predecessorIds.Length == 0 || predecessorIds.Any(id => GetPassCount(id) > 0))
+            return true;
+
+        // Mirror client DLC_Logic.CheckChapterLevelUnlock: the first normal level of the active
+        // era's UnlockChapter is playable in that era even if its prior-chapter predecessor wasn't cleared.
+        if (levelType == QuestLevelType.Chapter)
+        {
+            var pinned = Dlc.DlcRuntimeOverrides.GetPinnedActivity();
+            if (pinned != null)
+            {
+                var unlockChapterId = Dlc.DlcRuntimeOverrides.ResolveStoryChapterId(pinned);
+                if (unlockChapterId != 0 &&
+                    GameData.ChapterData.TryGetValue(ChapterExcel.GetKey(true, 1, unlockChapterId), out var chapter) &&
+                    chapter.Level.Count > 0 &&
+                    chapter.Level[0] == levelId)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     public bool SyncGuideLevelPassData(JsonNode? payload, out NtfSyncPlayer? sync)
