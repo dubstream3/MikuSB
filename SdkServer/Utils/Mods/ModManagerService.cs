@@ -229,20 +229,27 @@ public static class ModManagerService
             foreach (var entry in catalog)
             {
                 var files = presetBuckets[entry.Id];
+                var activeVariant = ModCatalogStore.ResolveActiveVariant(entry);
+                var effectiveVersion = !string.IsNullOrWhiteSpace(activeVariant?.Version) ? activeVariant.Version : entry.Version;
+                var effectiveSource = ResolveEffectiveSource(entry.Source, activeVariant);
+                var effectiveChecksums = activeVariant is { Checksums.Count: > 0 }
+                    ? activeVariant.Checksums
+                    : entry.OnlineDownload?.Checksums;
+
                 rawProjects.Add(new RawProject(
                     Id: entry.Id,
                     Name: entry.Name,
                     DisplayName: ResolveDisplayName(entry.DisplayName, entry.Name, locale),
                     Category: entry.Category,
                     Description: entry.Description,
-                    Version: entry.Version,
+                    Version: effectiveVersion,
                     Preset: true,
                     UnlocksRetiredDlcEras: entry.UnlocksRetiredDlcEras,
                     ExpectedFileCount: entry.ExpectedFileCount,
-                    Source: entry.Source,
-                    Online: BuildOnlineStatus(entry.OnlineDownload, entry.ExpectedFileCount),
+                    Source: effectiveSource,
+                    Online: BuildOnlineStatus(entry.OnlineDownload, entry.ExpectedFileCount, activeVariant, locale),
                     Files: files,
-                    Checksums: entry.OnlineDownload?.Checksums));
+                    Checksums: effectiveChecksums));
             }
 
             foreach (var reg in registry.Projects)
@@ -1135,49 +1142,92 @@ public static class ModManagerService
         list.Add(new ModConflictView(otherId, otherName, count, sample));
     }
 
-    private static ModProjectView BuildUninstalledPreset(ModCatalogEntry entry, string locale) => new(
-        Id: entry.Id,
-        Name: entry.Name,
-        DisplayName: ResolveDisplayName(entry.DisplayName, entry.Name, locale),
-        Category: entry.Category,
-        Description: entry.Description,
-        Version: entry.Version,
-        Preset: true,
-        Installed: false,
-        Enabled: false,
-        Partial: false,
-        MatchMethod: "none",
-        UnlocksRetiredDlcEras: entry.UnlocksRetiredDlcEras,
-        ExpectedFileCount: entry.ExpectedFileCount,
-        TotalSizeBytes: 0,
-        TotalEntries: 0,
-        HasEncryptedPak: false,
-        HasInvalidPak: false,
-        Source: entry.Source ?? new ModSourceInfo(),
-        Online: BuildOnlineStatus(entry.OnlineDownload),
-        Files: [],
-        Conflicts: []);
+    private static ModProjectView BuildUninstalledPreset(ModCatalogEntry entry, string locale)
+    {
+        var activeVariant = ModCatalogStore.ResolveActiveVariant(entry);
+        var effectiveVersion = !string.IsNullOrWhiteSpace(activeVariant?.Version) ? activeVariant.Version : entry.Version;
+        var effectiveSource = ResolveEffectiveSource(entry.Source, activeVariant);
+        return new(
+            Id: entry.Id,
+            Name: entry.Name,
+            DisplayName: ResolveDisplayName(entry.DisplayName, entry.Name, locale),
+            Category: entry.Category,
+            Description: entry.Description,
+            Version: effectiveVersion,
+            Preset: true,
+            Installed: false,
+            Enabled: false,
+            Partial: false,
+            MatchMethod: "none",
+            UnlocksRetiredDlcEras: entry.UnlocksRetiredDlcEras,
+            ExpectedFileCount: entry.ExpectedFileCount,
+            TotalSizeBytes: 0,
+            TotalEntries: 0,
+            HasEncryptedPak: false,
+            HasInvalidPak: false,
+            Source: effectiveSource,
+            Online: BuildOnlineStatus(entry.OnlineDownload, entry.ExpectedFileCount, activeVariant, locale),
+            Files: [],
+            Conflicts: []);
+    }
 
-    private static ModOnlineStatusView BuildOnlineStatus(ModOnlineDownloadInfo? info, int expectedFileCount = 0)
+    private static ModSourceInfo ResolveEffectiveSource(ModSourceInfo? source, ModReleaseVariant? variant)
+    {
+        var baseSource = source ?? new ModSourceInfo();
+        if (variant is null || string.IsNullOrWhiteSpace(variant.ReleaseUrl))
+            return baseSource;
+        return new ModSourceInfo
+        {
+            Type = baseSource.Type,
+            Url = variant.ReleaseUrl,
+            Repo = baseSource.Repo,
+            Label = baseSource.Label
+        };
+    }
+
+    private static ModOnlineStatusView BuildOnlineStatus(
+        ModOnlineDownloadInfo? info,
+        int expectedFileCount = 0,
+        ModReleaseVariant? activeVariant = null,
+        string locale = "zh_CN")
     {
         if (info is null)
             return EmptyOnlineStatus();
 
-        var urls = ModCatalogStore.ResolveDownloadUrls(info, expectedFileCount);
+        var urls = ModCatalogStore.ResolveDownloadUrls(info, expectedFileCount, variant: activeVariant);
         var hasDirect = urls.Count > 0;
         var hasRepo = !string.IsNullOrWhiteSpace(info.Repo) && !string.IsNullOrWhiteSpace(info.AssetPattern);
         var configured = info.Enabled && (hasDirect || hasRepo);
         var primaryUrl = urls.Count > 0 ? urls[0] : (info.DownloadUrl ?? "");
         var fileCount = urls.Count;
+        var releaseUrl = !string.IsNullOrWhiteSpace(activeVariant?.ReleaseUrl)
+            ? activeVariant.ReleaseUrl
+            : (info.ReleaseUrl ?? "");
+
+        IReadOnlyList<ModReleaseVariantView>? variantViews = null;
+        if (info.Variants is { Count: > 0 })
+        {
+            variantViews = info.Variants.Select(v => new ModReleaseVariantView(
+                Id: v.Id,
+                Label: ResolveDisplayName(v.Label, string.IsNullOrWhiteSpace(v.Version) ? v.Id : v.Version, locale),
+                Version: v.Version,
+                Tag: v.Tag,
+                ReleaseUrl: v.ReleaseUrl,
+                FileCount: v.DownloadUrls?.Count ?? 0,
+                TotalSizeBytes: v.Checksums?.Values.Sum(c => c.Size) ?? 0L)).ToList();
+        }
+
         return new ModOnlineStatusView(
             Configured: configured,
             Placeholder: !configured,
             Provider: info.Provider ?? "github",
             Repo: info.Repo ?? "",
             Url: primaryUrl,
-            ReleaseUrl: info.ReleaseUrl ?? "",
+            ReleaseUrl: releaseUrl,
             FileCount: fileCount,
-            Note: info.PlaceholderNote ?? "");
+            Note: info.PlaceholderNote ?? "",
+            SelectedVariant: activeVariant?.Id ?? "",
+            Variants: variantViews);
     }
 
     private static ModOnlineStatusView EmptyOnlineStatus() =>

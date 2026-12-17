@@ -99,7 +99,10 @@ public sealed class ModApiController : ControllerBase
     [HttpPost("download")]
     public async Task<IActionResult> Download([FromBody] ModIdRequest request, [FromQuery] string? lang = null)
     {
-        var (accepted, code, message, status) = await ModOnlineDownloadService.StartDownloadAsync(request?.Id ?? "", lang);
+        var (accepted, code, message, status) = await ModOnlineDownloadService.StartDownloadAsync(
+            request?.Id ?? "",
+            lang,
+            request?.Variant);
         if (!accepted)
         {
             var httpStatus = code switch
@@ -113,6 +116,34 @@ public sealed class ModApiController : ControllerBase
         }
 
         return Ok(new { ok = true, code, message, download = status });
+    }
+
+    [HttpPost("variant")]
+    public IActionResult SelectVariant([FromBody] ModVariantRequest request, [FromQuery] string? lang = null)
+    {
+        var id = request?.Id?.Trim() ?? "";
+        var variantId = request?.Variant?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(variantId))
+            return BadRequest(new { ok = false, code = "invalid_request", message = "Mod id and variant are required." });
+
+        var catalog = ModCatalogStore.LoadCatalog();
+        var entry = catalog.FirstOrDefault(item => string.Equals(item.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (entry is null)
+            return NotFound(new { ok = false, code = "not_found", message = $"Mod project '{id}' not found." });
+
+        var matched = entry.OnlineDownload?.Variants?.FirstOrDefault(v =>
+            string.Equals(v.Id, variantId, StringComparison.OrdinalIgnoreCase));
+        if (matched is null)
+            return BadRequest(new { ok = false, code = "invalid_variant", message = $"Variant '{variantId}' is not available for '{id}'." });
+
+        ModCatalogStore.SetSelectedVariant(entry.Id, matched.Id);
+        return Ok(new
+        {
+            ok = true,
+            id = entry.Id,
+            variant = matched.Id,
+            snapshot = ModManagerService.GetSnapshot(lang)
+        });
     }
 
     [HttpGet("download/status")]
@@ -136,6 +167,13 @@ public sealed class ModApiController : ControllerBase
 public sealed class ModIdRequest
 {
     public string? Id { get; set; }
+    public string? Variant { get; set; }
+}
+
+public sealed class ModVariantRequest
+{
+    public string? Id { get; set; }
+    public string? Variant { get; set; }
 }
 
 public sealed class ModToggleRequest

@@ -98,8 +98,14 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXIT
 $serverDll = Join-Path $publishDir 'MikuGameServer.dll'
 if (Test-Path $serverDll) {
     $bytes = [System.IO.File]::ReadAllBytes($serverDll)
-    $utf16 = [System.Text.Encoding]::Unicode.GetString($bytes)
-    $hasDevMarker = $utf16.Contains('MIKU_CAP')
+    # The marker lives in the #US heap, whose entries are not aligned to the file start, so the
+    # whole file must be decoded at both byte parities -- decoding once from offset 0 misses it
+    # roughly half the time and turns this assertion into a coin flip.
+    $half0 = $bytes.Length - ($bytes.Length % 2)
+    $half1 = ($bytes.Length - 1) - (($bytes.Length - 1) % 2)
+    $utf16Even = [System.Text.Encoding]::Unicode.GetString($bytes, 0, $half0)
+    $utf16Odd = [System.Text.Encoding]::Unicode.GetString($bytes, 1, $half1)
+    $hasDevMarker = $utf16Even.Contains('MIKU_CAP') -or $utf16Odd.Contains('MIKU_CAP')
     if ($Public -and $hasDevMarker) { throw 'Dev diagnostics are still present in a public build.' }
     if (-not $Public -and -not $hasDevMarker) { throw 'Dev diagnostics are missing from a dev build (MIKU_DEV not defined?).' }
     Write-Host ("=== dev diagnostics: {0}" -f $(if ($hasDevMarker) { 'present (dev build)' } else { 'absent (public build)' })) -ForegroundColor Cyan

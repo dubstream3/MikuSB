@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using MikuSB.Internationalization;
 using MikuSB.Net;
+using MikuSB.SdkServer.Utils.Mods;
 using MikuSB.Util;
 
 namespace MikuSB.MikuSB.Update;
@@ -21,7 +22,8 @@ public sealed record UpdateCheck(
     string? AssetName,
     long AssetSize,
     string? Notes,
-    string? Error);
+    string? Error,
+    IReadOnlyList<InGameConsoleBridge.BuiltinModUpdateItem>? ModUpdates = null);
 
 public static class UpdateService
 {
@@ -107,9 +109,14 @@ public static class UpdateService
                 return _lastCheck;
 
             using var client = GitHubApi.CreateClient("MikuSB-Updater");
-            var published = await ReadPublishedVersionAsync(client, cancellationToken);
+            var versionTask = ReadPublishedVersionAsync(client, cancellationToken);
+            var modsTask = ModUpdateCheckService.CheckAsync(force, cancellationToken);
+            await Task.WhenAll(versionTask, modsTask);
+
+            var published = await versionTask;
+            var modUpdates = await modsTask;
             if (published == null)
-                return Remember(new UpdateCheck(BuildVersion.Current, null, false, null, 0, null, "version_unavailable"));
+                return Remember(new UpdateCheck(BuildVersion.Current, null, false, null, 0, null, "version_unavailable", modUpdates));
 
             // Only offer an update when the published version is strictly newer than the running build.
             // Mirrors/CDNs can briefly serve a stale version.txt, and comparing with != would falsely
@@ -125,7 +132,8 @@ public static class UpdateService
                 assetName,
                 0,
                 null,
-                null));
+                null,
+                modUpdates));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -168,6 +176,14 @@ public static class UpdateService
             Logger.Info(I18NManager.Translate("Server.ServerInfo.CurrentBuildVersion", BuildVersion.Current));
 
             var check = await CheckAsync(force: true);
+            var pendingMods = check.ModUpdates?.Where(m => m.UpdateAvailable).ToList();
+            if (pendingMods is { Count: > 0 })
+            {
+                var summary = string.Join(", ", pendingMods.Select(m =>
+                    string.IsNullOrWhiteSpace(m.RemoteVersion) ? m.Name : $"{m.Name} ({m.RemoteVersion})"));
+                Logger.Info($"Builtin mod updates detected ({pendingMods.Count}): {summary}. Open Web Admin Panel -> Mods to update.");
+            }
+
             if (check.Error != null || check.Latest == null)
                 return false;
 

@@ -321,7 +321,8 @@ public class LoaderManager : MikuSB
                 check.AssetName,
                 check.AssetSize,
                 check.Notes,
-                check.Error);
+                check.Error,
+                check.ModUpdates);
         };
         InGameConsoleBridge.ApplyUpdate = UpdateService.ApplyFromPanelAsync;
         // The host owns the process lifetime, so the updater asks it to stop rather than killing itself.

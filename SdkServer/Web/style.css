@@ -584,6 +584,27 @@ input:disabled, select:disabled, button:disabled { opacity: .45; cursor: not-all
 .mod-card-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mod-card-title h4 { margin: 0; font-size: 15px; }
 .mod-card-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mod-variant-select {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  color-scheme: dark;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.mod-variant-select option {
+  background: var(--panel-2);
+  color: var(--text);
+}
+.mod-variant-select:hover,
+.mod-variant-select:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.mod-variant-select:disabled { opacity: 0.45; cursor: not-allowed; }
 .mod-card-meta {
   display: flex;
   gap: 12px;

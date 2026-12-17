@@ -3084,6 +3084,15 @@ function formatSize(bytes) {
   return (unit === 0 ? value : value.toFixed(1)) + ' ' + units[unit];
 }
 
+function formatBuiltinModUpdates(status) {
+  if (!status || !Array.isArray(status.mod_updates)) return '';
+  const pending = status.mod_updates.filter((m) => m && m.update_available);
+  if (pending.length === 0) return '';
+  const names = pending.map((m) => m.remote_version ? `${m.name} (${m.remote_version})` : m.name).join(', ');
+  const isZh = (state.lang || '').toLowerCase().startsWith('zh');
+  return isZh ? ` | 内置 MOD 更新 (${pending.length}): ${names}` : ` | Built-in MOD updates (${pending.length}): ${names}`;
+}
+
 function paintUpdate(status) {
   const latest = document.getElementById('update-latest');
   const apply = document.getElementById('update-apply');
@@ -3093,17 +3102,18 @@ function paintUpdate(status) {
     apply.disabled = true;
     return;
   }
+  const modSuffix = formatBuiltinModUpdates(status);
   if (status.error) {
-    latest.textContent = t('update.failed', status.error);
+    latest.textContent = t('update.failed', status.error) + modSuffix;
     apply.disabled = true;
     return;
   }
   if (!status.available) {
-    latest.textContent = t('update.upToDate', status.latest || status.current);
+    latest.textContent = t('update.upToDate', status.latest || status.current) + modSuffix;
     apply.disabled = true;
     return;
   }
-  latest.textContent = t('update.available', status.latest);
+  latest.textContent = t('update.available', status.latest) + modSuffix;
   apply.disabled = false;
 }
 
@@ -4372,6 +4382,19 @@ function renderModCard(project) {
     );
   }
   if (online.configured || online.placeholder) {
+    const variants = Array.isArray(online.variants) ? online.variants : [];
+    if (variants.length > 1) {
+      const selectedId = online.selected_variant || variants[0].id;
+      const opts = variants.map((v) => {
+        const sizeLabel = v.total_size_bytes ? ' · ' + formatBytes(v.total_size_bytes) : '';
+        const sel = v.id === selectedId ? ' selected' : '';
+        return '<option value="' + esc(v.id) + '"' + sel + '>' + esc((v.label || v.version || v.id) + sizeLabel) + '</option>';
+      }).join('');
+      actions.push(
+        '<select class="mod-variant-select" data-mod-variant="' + esc(project.id) + '" aria-label="Release version">' +
+        opts + '</select>'
+      );
+    }
     actions.push(
       '<button class="secondary" data-mod-download="' + esc(project.id) + '" data-placeholder="' + (online.configured ? '0' : '1') + '">' +
       esc(online.configured ? t('mods.action.download') : t('mods.action.downloadPlaceholder')) + '</button>'
@@ -4640,6 +4663,25 @@ async function renderMods() {
     };
   });
 
+  view.querySelectorAll('[data-mod-variant]').forEach((sel) => {
+    if (dlActive) sel.disabled = true;
+    sel.onchange = async () => {
+      const id = sel.dataset.modVariant;
+      const variant = sel.value;
+      sel.disabled = true;
+      try {
+        await api('/mods/variant?lang=' + encodeURIComponent(state.lang), {
+          method: 'POST',
+          body: { id: id, variant: variant }
+        });
+        await renderMods();
+      } catch (error) {
+        reportError(error);
+        await renderMods();
+      }
+    };
+  });
+
   view.querySelectorAll('[data-mod-download]').forEach((btn) => {
     if (dlActive) btn.disabled = true;
     btn.onclick = async () => {
@@ -4648,11 +4690,13 @@ async function renderMods() {
         toast(t('mods.download.placeholderTip'));
         return;
       }
+      const sel = view.querySelector('[data-mod-variant="' + CSS.escape(id) + '"]');
+      const variant = sel ? sel.value : '';
       btn.disabled = true;
       try {
         await api('/mods/download?lang=' + encodeURIComponent(state.lang), {
           method: 'POST',
-          body: { id: id }
+          body: variant ? { id: id, variant: variant } : { id: id }
         });
         await renderMods();
       } catch (error) {

@@ -264,16 +264,60 @@ public static class GitHubApi
     ///     403/404 for this API path while 2 answer 200. Stopping at the first refusal is why a rate-limited
     ///     direct call (403, unauthenticated quota is 60/h per IP) used to fail the whole lookup.
     /// </summary>
-    public static async Task<GitHubRelease?> GetLatestReleaseAsync(
+    public static Task<GitHubRelease?> GetLatestReleaseAsync(
         string owner,
         string repository,
         HttpClient client,
         TimeSpan timeout,
         Action<string, string>? onUnavailable = null,
         Action<string, string>? onSourceFailed = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        GetReleaseByApiPathAsync(
+            owner,
+            repository,
+            $"{ApiBaseUrl}/repos/{owner}/{repository}/releases/latest",
+            "latest release",
+            client,
+            timeout,
+            onUnavailable,
+            onSourceFailed,
+            cancellationToken);
+
+    /// <summary>
+    ///     Fetches release metadata for a specific <paramref name="tag" /> using the same mirror pool
+    ///     fallback as <see cref="GetLatestReleaseAsync" />.
+    /// </summary>
+    public static Task<GitHubRelease?> GetReleaseByTagAsync(
+        string owner,
+        string repository,
+        string tag,
+        HttpClient client,
+        TimeSpan timeout,
+        Action<string, string>? onUnavailable = null,
+        Action<string, string>? onSourceFailed = null,
+        CancellationToken cancellationToken = default) =>
+        GetReleaseByApiPathAsync(
+            owner,
+            repository,
+            $"{ApiBaseUrl}/repos/{owner}/{repository}/releases/tags/{Uri.EscapeDataString(tag)}",
+            $"release '{tag}'",
+            client,
+            timeout,
+            onUnavailable,
+            onSourceFailed,
+            cancellationToken);
+
+    private static async Task<GitHubRelease?> GetReleaseByApiPathAsync(
+        string owner,
+        string repository,
+        string apiUrl,
+        string releaseLabel,
+        HttpClient client,
+        TimeSpan timeout,
+        Action<string, string>? onUnavailable,
+        Action<string, string>? onSourceFailed,
+        CancellationToken cancellationToken)
     {
-        var apiUrl = $"{ApiBaseUrl}/repos/{owner}/{repository}/releases/latest";
         var refusals = 0;
         var lastRefusal = "";
 
@@ -325,7 +369,7 @@ public static class GitHubApi
         if (fallbackMirrors.Count > 0)
         {
             Logger.Warn(
-                $"Built-in mirrors could not query {owner}/{repository}'s latest release; "
+                $"Built-in mirrors could not query {owner}/{repository}'s {releaseLabel}; "
                 + $"trying {fallbackMirrors.Count} dynamic node(s) from {MirrorHubName} ({MirrorHubAttributionUrl}).");
             found = await TryCandidatesAsync(fallbackMirrors.Select(mirror => mirror + apiUrl));
             if (found != null)
@@ -334,7 +378,7 @@ public static class GitHubApi
 
         if (refusals > 0)
             Logger.Warn(
-                $"No GitHub source returned {owner}/{repository}'s latest release "
+                $"No GitHub source returned {owner}/{repository}'s {releaseLabel} "
                 + $"({refusals} refused, last: {lastRefusal}).");
 
         return null;

@@ -783,6 +783,18 @@ public partial class AdminApiController : ControllerBase
                 message = "The updater did not answer."
             });
 
+        var modUpdates = status.ModUpdates ?? [];
+        var modUpdateList = modUpdates.Select(m => new
+        {
+            id = m.Id,
+            name = m.Name,
+            local_version = m.LocalVersion,
+            remote_version = m.RemoteVersion,
+            installed = m.Installed,
+            update_available = m.UpdateAvailable,
+            error = m.Error
+        }).ToList();
+
         return Ok(new
         {
             ok = status.Ok,
@@ -792,7 +804,9 @@ public partial class AdminApiController : ControllerBase
             asset = status.Asset,
             size = status.Size,
             notes = status.Notes,
-            error = status.Error
+            error = status.Error,
+            mod_updates = modUpdateList,
+            mod_update_count = modUpdateList.Count(m => m.update_available)
         });
     }
 

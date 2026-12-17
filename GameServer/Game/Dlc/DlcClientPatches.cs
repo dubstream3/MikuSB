@@ -4526,17 +4526,49 @@ public static class DlcClientPatches
     /// native and scripted travel goes through (Map/Map.lua:22-29 forwards to
     /// UE4.UMapManager.Open), so pushing the lineup immediately before it covers the console path,
     /// the T13 chapter button and every future scripted entry alike.
+    /// v6 (2026-12-14) closes the character/animation preload gap on online solo levels (区域镇压 T1 /
+    /// 勇者游戏 T3 / 进击行动 T13): Game.exe UGameAssetLoader::PreloadCharacter(false) reads the exact
+    /// UPlayerAccount+0xC0/0xC8 array written by SetTeamCharacters right after map load. v5 missed
+    /// Online.MatchSwitch (used by SoloFallback matchmaking) and Online.UpdateLineup, and always read
+    /// Formation.GetCurrentLineup() instead of prioritizing the online formation slot (Online.TeamId=10).
+    /// v6 prefers Formation.GetLineup(Online.TeamId) when non-empty, enables PreLoadGameAssetEnabled(true),
+    /// and wraps MatchSwitch + UpdateLineup alongside ReadyRoom/UpdatePlayerState/CraeteRoom/Map.Open.
     /// </summary>
     public const string OnlineTeamFix = """
-        if MikuOnlineTeamFixVer ~= 5 then
-        MikuOnlineTeamFixVer = 5
-        MikuTeamFixPush = function(tag)
+        if MikuOnlineTeamFixVer ~= 6 then
+        MikuOnlineTeamFixVer = 6
+        MikuTeamFixResolve = function(bOnline)
+        if Formation == nil then return nil end
+        if bOnline and Online ~= nil and Online.TeamId ~= nil and Formation.GetLineup ~= nil then
+        local okL, tbOn = pcall(Formation.GetLineup, Online.TeamId)
+        if okL and tbOn ~= nil and tbOn.GetCards ~= nil then
+        local okC, cards = pcall(tbOn.GetCards, tbOn)
+        if okC and cards ~= nil and cards.Length ~= nil and cards:Length() ~= 0 then
+        return cards
+        end
+        end
+        end
+        if Formation.GetCurrentLineup ~= nil then
+        local okL, tbCur = pcall(Formation.GetCurrentLineup)
+        if okL and tbCur ~= nil and tbCur.GetCards ~= nil then
+        local okC, cards = pcall(tbCur.GetCards, tbCur)
+        if okC and cards ~= nil and cards.Length ~= nil and cards:Length() ~= 0 then
+        return cards
+        end
+        end
+        end
+        return nil
+        end
+        MikuTeamFixPush = function(tag, bOnline)
         local ok, err = pcall(function()
-        local tbteam = Formation.GetCurrentLineup()
-        if tbteam == nil then
+        if UE4 ~= nil and UE4.UGMLibrary ~= nil and UE4.UGMLibrary.PreLoadGameAssetEnabled ~= nil then
+        UE4.UGMLibrary.PreLoadGameAssetEnabled(true)
+        end
+        local cards = MikuTeamFixResolve(bOnline)
+        if cards == nil then
         return
         end
-        UE4.UUMGLibrary.SetTeamCharacters(tbteam:GetCards())
+        UE4.UUMGLibrary.SetTeamCharacters(cards)
         end)
         end
         MikuTeamFixWrapped = {}
@@ -4546,7 +4578,7 @@ public static class DlcClientPatches
         if old == nil then return false end
         if MikuTeamFixWrapped[name] == old then return true end
         local wrapper = function(a, b, c)
-        MikuTeamFixPush(name)
+        MikuTeamFixPush(name, true)
         return old(a, b, c)
         end
         MikuTeamFixWrapped[name] = wrapper
@@ -4558,7 +4590,8 @@ public static class DlcClientPatches
         if MikuTeamFixWrapped.MapOpen == Map.Open then return true end
         local oldMap = Map.Open
         local wrapper = function(a, b, c, d)
-        MikuTeamFixPush([[mapopen]])
+        local bOn = Launch ~= nil and Launch.GetType ~= nil and LaunchType ~= nil and Launch.GetType() == LaunchType.ONLINE
+        MikuTeamFixPush([[mapopen]], bOn)
         return oldMap(a, b, c, d)
         end
         MikuTeamFixWrapped.MapOpen = wrapper
@@ -4572,12 +4605,14 @@ public static class DlcClientPatches
         MikuTeamFixWrap([[UpdatePlayerState]])
         MikuTeamFixWrap([[ReadyRoom]])
         MikuTeamFixWrap([[CraeteRoom]])
+        MikuTeamFixWrap([[MatchSwitch]])
+        MikuTeamFixWrap([[UpdateLineup]])
         local isOnline = false
         if Launch ~= nil and Launch.GetType ~= nil and LaunchType ~= nil then
         isOnline = Launch.GetType() == LaunchType.ONLINE
         end
         if isOnline then
-        MikuTeamFixPush([[loop]])
+        MikuTeamFixPush([[loop]], true)
         delay = 1
         end
         end
@@ -4589,6 +4624,8 @@ public static class DlcClientPatches
         if MikuTeamFixWrap([[UpdatePlayerState]]) == false then return false end
         MikuTeamFixWrap([[ReadyRoom]])
         MikuTeamFixWrap([[CraeteRoom]])
+        MikuTeamFixWrap([[MatchSwitch]])
+        MikuTeamFixWrap([[UpdateLineup]])
         if not MikuTeamFixLoop then
         MikuTeamFixLoop = true
         UE4.Timer.Add(1, MikuTeamFixTick)

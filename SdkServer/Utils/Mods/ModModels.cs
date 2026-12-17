@@ -37,6 +37,30 @@ public sealed class ModAssetChecksum
     public string Sha256 { get; set; } = "";
 }
 
+public sealed class ModReleaseVariant
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("label")]
+    public Dictionary<string, string> Label { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    [JsonPropertyName("version")]
+    public string Version { get; set; } = "";
+
+    [JsonPropertyName("tag")]
+    public string Tag { get; set; } = "";
+
+    [JsonPropertyName("release_url")]
+    public string ReleaseUrl { get; set; } = "";
+
+    [JsonPropertyName("download_urls")]
+    public List<string> DownloadUrls { get; set; } = [];
+
+    [JsonPropertyName("checksums")]
+    public Dictionary<string, ModAssetChecksum> Checksums { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
 public sealed class ModOnlineDownloadInfo
 {
     [JsonPropertyName("enabled")]
@@ -68,6 +92,12 @@ public sealed class ModOnlineDownloadInfo
 
     [JsonPropertyName("checksums")]
     public Dictionary<string, ModAssetChecksum> Checksums { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    [JsonPropertyName("default_variant")]
+    public string DefaultVariant { get; set; } = "";
+
+    [JsonPropertyName("variants")]
+    public List<ModReleaseVariant> Variants { get; set; } = [];
 
     [JsonPropertyName("placeholder_note")]
     public string PlaceholderNote { get; set; } = "";
@@ -193,6 +223,9 @@ public sealed class ModRegistryDocument
 
     [JsonPropertyName("projects")]
     public List<ModRegisteredProject> Projects { get; set; } = [];
+
+    [JsonPropertyName("selected_variants")]
+    public Dictionary<string, string> SelectedVariants { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class ModRegisteredProject
@@ -259,6 +292,15 @@ public sealed record ModConflictView(
     int OverlapCount,
     IReadOnlyList<string> SamplePaths);
 
+public sealed record ModReleaseVariantView(
+    string Id,
+    string Label,
+    string Version,
+    string Tag,
+    string ReleaseUrl,
+    int FileCount,
+    long TotalSizeBytes);
+
 public sealed record ModOnlineStatusView(
     bool Configured,
     bool Placeholder,
@@ -267,7 +309,9 @@ public sealed record ModOnlineStatusView(
     string Url,
     string ReleaseUrl,
     int FileCount,
-    string Note);
+    string Note,
+    string SelectedVariant = "",
+    IReadOnlyList<ModReleaseVariantView>? Variants = null);
 
 public sealed record ModProjectView(
     string Id,

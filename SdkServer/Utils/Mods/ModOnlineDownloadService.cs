@@ -27,7 +27,8 @@ public static class ModOnlineDownloadService
 
     public static async Task<(bool Accepted, string Code, string Message, ModDownloadStatus Status)> StartDownloadAsync(
         string projectId,
-        string? lang = null)
+        string? lang = null,
+        string? variantId = null)
     {
         var snap = ModManagerService.GetSnapshot(lang, createDirIfConfigured: true);
         if (!snap.Ready)
@@ -40,7 +41,11 @@ public static class ModOnlineDownloadService
             return (false, "not_found", $"Mod project '{projectId}' is not in the catalog.", Status);
 
         var dl = entry.OnlineDownload;
-        var directUrls = CollectDirectUrls(dl, entry.ExpectedFileCount);
+        var activeVariant = ModCatalogStore.ResolveActiveVariant(entry, variantId);
+        if (!string.IsNullOrWhiteSpace(variantId) && activeVariant is not null)
+            ModCatalogStore.SetSelectedVariant(entry.Id, activeVariant.Id);
+
+        var directUrls = CollectDirectUrls(dl, entry.ExpectedFileCount, activeVariant);
         var hasDirect = directUrls.Count > 0;
         var hasRepo = !string.IsNullOrWhiteSpace(dl?.Repo) && !string.IsNullOrWhiteSpace(dl?.AssetPattern);
         if (dl is null || !dl.Enabled || (!hasDirect && !hasRepo))
@@ -70,15 +75,15 @@ public static class ModOnlineDownloadService
                 CurrentFile: "");
         }
 
-        _ = Task.Run(() => RunDownloadAsync(entry, lang));
+        _ = Task.Run(() => RunDownloadAsync(entry, lang, activeVariant));
         await Task.CompletedTask;
         return (true, "started", "Download started.", Status);
     }
 
-    private static List<string> CollectDirectUrls(ModOnlineDownloadInfo? dl, int expectedFileCount = 0) =>
-        ModCatalogStore.ResolveDownloadUrls(dl, expectedFileCount);
+    private static List<string> CollectDirectUrls(ModOnlineDownloadInfo? dl, int expectedFileCount = 0, ModReleaseVariant? variant = null) =>
+        ModCatalogStore.ResolveDownloadUrls(dl, expectedFileCount, variant: variant);
 
-    private static async Task RunDownloadAsync(ModCatalogEntry entry, string? lang)
+    private static async Task RunDownloadAsync(ModCatalogEntry entry, string? lang, ModReleaseVariant? activeVariant = null)
     {
         var workDir = Path.Combine(ModCatalogStore.TempDir, "dl-" + Guid.NewGuid().ToString("N")[..12]);
         Directory.CreateDirectory(workDir);
@@ -86,9 +91,10 @@ public static class ModOnlineDownloadService
         try
         {
             var dl = entry.OnlineDownload!;
+            var checksums = activeVariant is { Checksums.Count: > 0 } ? activeVariant.Checksums : dl.Checksums;
             var targets = new List<(string Url, string Name)>();
 
-            var directUrls = CollectDirectUrls(dl, entry.ExpectedFileCount);
+            var directUrls = CollectDirectUrls(dl, entry.ExpectedFileCount, activeVariant);
             if (directUrls.Count > 0)
             {
                 foreach (var url in directUrls)
@@ -165,7 +171,7 @@ public static class ModOnlineDownloadService
 
                 await GitHubApi.DownloadAsync(downloadUrl, destTemp, options);
 
-                if (dl.Checksums.TryGetValue(assetName, out var expectedChecksum))
+                if (checksums.TryGetValue(assetName, out var expectedChecksum))
                 {
                     UpdateStatus("installing", entry.Id, $"{prefix}Verifying checksum for {assetName}...", _current.Host, _current.IsMirror, _current.Bytes, _current.TotalBytes, fileIndex, totalFiles, assetName);
                     if (!ModCatalogStore.VerifyFileChecksum(destTemp, expectedChecksum, out var checksumError))

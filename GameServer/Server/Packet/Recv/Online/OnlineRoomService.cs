@@ -649,6 +649,26 @@ public static class OnlineRoomService
 
         lua += $"Online.SetOnlineId({onlineId})\nOnline.SetOnlineLevelId({levelId})\n";
 
+        // Sync online lineup into UPlayerAccount team characters right before NtfOnlineStart
+        // triggers native Browse, so C++ UGameAssetLoader::PreloadCharacter(false) preloads
+        // Characters, Weapons, CharacterAnims (dodge/skill montages), and Skills on map load.
+        if (!IsPartyActivity(onlineId))
+        {
+            lua += "pcall(function() " +
+                   "if UE4 ~= nil and UE4.UGMLibrary ~= nil and UE4.UGMLibrary.PreLoadGameAssetEnabled ~= nil then " +
+                   "UE4.UGMLibrary.PreLoadGameAssetEnabled(true) end " +
+                   "if MikuTeamFixPush ~= nil then MikuTeamFixPush([[launch]], true) return end " +
+                   "if Formation ~= nil and UE4 ~= nil and UE4.UUMGLibrary ~= nil then " +
+                   "local tb = (Online ~= nil and Online.TeamId ~= nil and Formation.GetLineup ~= nil) and Formation.GetLineup(Online.TeamId) or nil " +
+                   "local cards = (tb ~= nil and tb.GetCards ~= nil) and tb:GetCards() or nil " +
+                   "if cards == nil or cards:Length() == 0 then " +
+                   "local cur = Formation.GetCurrentLineup ~= nil and Formation.GetCurrentLineup() or nil " +
+                   "cards = (cur ~= nil and cur.GetCards ~= nil) and cur:GetCards() or nil " +
+                   "end " +
+                   "if cards ~= nil and cards:Length() ~= 0 then UE4.UUMGLibrary.SetTeamCharacters(cards) end " +
+                   "end end)\n";
+        }
+
         // The same options the native travel URL carries, in the shape Map.Open expects (no leading
         // '?'). OnlineMapFix re-opens the level through Map.Open when the native travel left
         // UMapManager's map id stale, and the re-opened URL has to keep the TaskPath - that option is

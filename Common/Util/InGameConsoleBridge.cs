@@ -53,6 +53,18 @@ public static class InGameConsoleBridge
     public static Func<string[], GameLaunchResult>? LaunchGame { get; set; }
 
     /// <summary>
+    /// Built-in mod update status reported alongside the server update check.
+    /// </summary>
+    public sealed record BuiltinModUpdateItem(
+        string Id,
+        string Name,
+        string? LocalVersion,
+        string? RemoteVersion,
+        bool Installed,
+        bool UpdateAvailable,
+        string? Error = null);
+
+    /// <summary>
     /// Update check the panel renders; <c>SdkServer</c> cannot reference the host assembly, so the
     /// result travels as a plain record.
     /// </summary>
@@ -64,7 +76,8 @@ public static class InGameConsoleBridge
         string? Asset,
         long Size,
         string? Notes,
-        string? Error);
+        string? Error,
+        IReadOnlyList<BuiltinModUpdateItem>? ModUpdates = null);
 
     /// <summary>Asks the updater for the latest release (cached server side for five minutes).</summary>
     public static Func<bool, Task<UpdateStatus?>>? CheckUpdate { get; set; }

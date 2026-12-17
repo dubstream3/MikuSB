@@ -73,11 +73,18 @@ public static class ModCatalogStore
                 // Preserve built-in checksums when an older on-disk catalog.json lacks them
                 // and still points at the same download URLs.
                 if (merged.TryGetValue(entry.Id, out var builtin)
-                    && entry.OnlineDownload is { Checksums.Count: 0 } dl
-                    && builtin.OnlineDownload is { Checksums.Count: > 0 } builtinDl
-                    && SameDownloadTargets(dl, builtinDl))
+                    && entry.OnlineDownload is { } dl
+                    && builtin.OnlineDownload is { } builtinDl)
                 {
-                    dl.Checksums = new Dictionary<string, ModAssetChecksum>(builtinDl.Checksums, StringComparer.OrdinalIgnoreCase);
+                    if (dl.Checksums.Count == 0 && builtinDl.Checksums.Count > 0 && SameDownloadTargets(dl, builtinDl))
+                        dl.Checksums = new Dictionary<string, ModAssetChecksum>(builtinDl.Checksums, StringComparer.OrdinalIgnoreCase);
+
+                    if (dl.Variants.Count == 0 && builtinDl.Variants.Count > 0)
+                    {
+                        dl.Variants = builtinDl.Variants;
+                        if (string.IsNullOrWhiteSpace(dl.DefaultVariant))
+                            dl.DefaultVariant = builtinDl.DefaultVariant;
+                    }
                 }
 
                 merged[entry.Id] = entry;
@@ -150,6 +157,63 @@ public static class ModCatalogStore
         }
     }
 
+    public static string? GetSelectedVariant(string projectId)
+    {
+        if (string.IsNullOrWhiteSpace(projectId))
+            return null;
+        var registry = LoadRegistry();
+        if (registry.SelectedVariants is not null
+            && registry.SelectedVariants.TryGetValue(projectId.Trim(), out var variant)
+            && !string.IsNullOrWhiteSpace(variant))
+        {
+            return variant.Trim();
+        }
+        return null;
+    }
+
+    public static void SetSelectedVariant(string projectId, string variantId)
+    {
+        if (string.IsNullOrWhiteSpace(projectId) || string.IsNullOrWhiteSpace(variantId))
+            return;
+        lock (Gate)
+        {
+            var registry = LoadRegistry();
+            registry.SelectedVariants ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            registry.SelectedVariants[projectId.Trim()] = variantId.Trim();
+            WriteJsonAtomic(RegistryFile, registry);
+        }
+    }
+
+    public static ModReleaseVariant? ResolveActiveVariant(ModCatalogEntry? entry, string? requestedVariantId = null)
+    {
+        var variants = entry?.OnlineDownload?.Variants;
+        if (variants is null || variants.Count == 0)
+            return null;
+
+        var preferred = !string.IsNullOrWhiteSpace(requestedVariantId)
+            ? requestedVariantId.Trim()
+            : GetSelectedVariant(entry!.Id);
+
+        if (!string.IsNullOrWhiteSpace(preferred))
+        {
+            var matched = variants.FirstOrDefault(v =>
+                string.Equals(v.Id, preferred, StringComparison.OrdinalIgnoreCase));
+            if (matched is not null)
+                return matched;
+        }
+
+        var defaultId = entry!.OnlineDownload!.DefaultVariant;
+        if (!string.IsNullOrWhiteSpace(defaultId))
+        {
+            var def = variants.FirstOrDefault(v =>
+                string.Equals(v.Id, defaultId, StringComparison.OrdinalIgnoreCase));
+            if (def is not null)
+                return def;
+        }
+
+        return variants[0];
+    }
+
     public static bool IsGitHubSource(ModSourceInfo? source)
     {
         if (source is null)
@@ -211,11 +275,24 @@ public static class ModCatalogStore
     public static List<string> ResolveDownloadUrls(
         ModOnlineDownloadInfo? dl,
         int expectedFileCount = 0,
-        string? regionOverride = null)
+        string? regionOverride = null,
+        ModReleaseVariant? variant = null)
     {
         var list = new List<string>();
         if (dl is null)
             return list;
+
+        if (variant is { DownloadUrls.Count: > 0 })
+        {
+            foreach (var raw in variant.DownloadUrls)
+            {
+                var trimmed = raw?.Trim();
+                if (!string.IsNullOrWhiteSpace(trimmed))
+                    list.Add(trimmed);
+            }
+            if (list.Count > 0)
+                return list;
+        }
 
         if (dl.RegionDownloadUrls is { Count: > 0 })
         {
@@ -473,13 +550,13 @@ public static class ModCatalogStore
                 },
                 Category = "anti_amend",
                 Description = "Snowbreak Anti-Amend multi-module pak suite (Basic / Model / 2D / Plot / Scene / House / Login). Managed as a single toggle.",
-                Version = "2026-12-01",
+                Version = "2026-12-17",
                 Priority = 30,
                 ExpectedFileCount = 7,
                 Source = new ModSourceInfo
                 {
                     Type = "github",
-                    Url = "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/tag/AntiAmend-2026-12-01-19-16-25",
+                    Url = "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/tag/AntiAmend-3.6.0.227-2026-12-17",
                     Repo = "dubstream3/Snowbreak-AnitAmend",
                     Label = "GitHub Release"
                 },
@@ -488,35 +565,35 @@ public static class ModCatalogStore
                     Enabled = true,
                     Provider = "github",
                     Repo = "dubstream3/Snowbreak-AnitAmend",
-                    Tag = "AntiAmend-2026-12-01-19-16-25",
-                    ReleaseUrl = "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/tag/AntiAmend-2026-12-01-19-16-25",
+                    Tag = "AntiAmend-3.6.0.227-2026-12-17",
+                    ReleaseUrl = "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/tag/AntiAmend-3.6.0.227-2026-12-17",
                     AssetPattern = @"^Patch_Xpand_AntiAmend_.*_P\.pak$",
                     DownloadUrls =
                     [
-                        "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak",
-                        "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak",
-                        "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_House-Universal_100_P.pak",
-                        "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Login-Universal_100_P.pak",
-                        "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak",
-                        "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak",
-                        "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak"
+                        "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak",
+                        "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak",
+                        "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_House-Universal_100_P.pak",
+                        "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Login-Universal_100_P.pak",
+                        "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak",
+                        "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak",
+                        "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak"
                     ],
                     Checksums = new Dictionary<string, ModAssetChecksum>(StringComparer.OrdinalIgnoreCase)
                     {
                         ["Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak"] = new()
                         {
-                            Size = 34186774,
-                            Sha256 = "5cb88f762eb6d9b9aee742d5b47b77a5f3daad8b34e0e8010b6e15f4f517b170"
+                            Size = 1268130446,
+                            Sha256 = "0ef9779bf7429e4dc0a6a0ce776bac968ec3ee4b66a4affd2e12346b698475fc"
                         },
                         ["Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak"] = new()
                         {
-                            Size = 26282,
-                            Sha256 = "be80626f9c49219c7877d4372db3775cb22b027d02b0633eba6b43b55e00fbaa"
+                            Size = 27161,
+                            Sha256 = "1b4f4adb10de77a2c442db4dd56e7111dfb4d38165b230a25b0863b3ccda6842"
                         },
                         ["Patch_Xpand_AntiAmend_House-Universal_100_P.pak"] = new()
                         {
-                            Size = 184176,
-                            Sha256 = "67f5bfb1f51e586c3657f6dac4008ac9320548d8b87ddf49133821d79aa4733e"
+                            Size = 225124,
+                            Sha256 = "aaa1fda2e11e82317258ea6ae78a3666789f1cb5a7505abeab8aad15b01a2c37"
                         },
                         ["Patch_Xpand_AntiAmend_Login-Universal_100_P.pak"] = new()
                         {
@@ -525,20 +602,146 @@ public static class ModCatalogStore
                         },
                         ["Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak"] = new()
                         {
-                            Size = 211583257,
-                            Sha256 = "2cbee0cea70ecda69802825cf2f93980a97562399140419b2a46c7a1cfa7d1df"
+                            Size = 815692244,
+                            Sha256 = "23c64ce06ea4158867dc654c076e982ad70d0dd712b0d4ccc49a1c97513b8884"
                         },
                         ["Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak"] = new()
                         {
-                            Size = 2566902,
-                            Sha256 = "8c66c9052dc4b398342bf500241be261e4e559d047efd5f601212d86d0df9e13"
+                            Size = 132276528,
+                            Sha256 = "f8d8770aca852283fb1d6f9def5ad8ee2351a65ed9bf496c05f0870f9ce24d07"
                         },
                         ["Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak"] = new()
                         {
                             Size = 136663,
-                            Sha256 = "d783d381ad7a41a5d800e7a9cdeedd3a057e675168ff804541dd9cad48302eb2"
+                            Sha256 = "2ffab285ca22dba5e5a86eda7d9a75972f2a3e2da22b816704225e327fbcb8fb"
                         }
                     },
+                    DefaultVariant = "2026-12-17",
+                    Variants =
+                    [
+                        new ModReleaseVariant
+                        {
+                            Id = "2026-12-17",
+                            Label = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                            {
+                                ["zh_CN"] = "1217 最新版 (3.6.0.227 合并版)",
+                                ["zh_TW"] = "1217 最新版 (3.6.0.227 合併版)",
+                                ["en_US"] = "1217 Latest (3.6.0.227 Merged)"
+                            },
+                            Version = "2026-12-17",
+                            Tag = "AntiAmend-3.6.0.227-2026-12-17",
+                            ReleaseUrl = "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/tag/AntiAmend-3.6.0.227-2026-12-17",
+                            DownloadUrls =
+                            [
+                                "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak",
+                                "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak",
+                                "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_House-Universal_100_P.pak",
+                                "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Login-Universal_100_P.pak",
+                                "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak",
+                                "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak",
+                                "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak"
+                            ],
+                            Checksums = new Dictionary<string, ModAssetChecksum>(StringComparer.OrdinalIgnoreCase)
+                            {
+                                ["Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak"] = new()
+                                {
+                                    Size = 1268130446,
+                                    Sha256 = "0ef9779bf7429e4dc0a6a0ce776bac968ec3ee4b66a4affd2e12346b698475fc"
+                                },
+                                ["Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak"] = new()
+                                {
+                                    Size = 27161,
+                                    Sha256 = "1b4f4adb10de77a2c442db4dd56e7111dfb4d38165b230a25b0863b3ccda6842"
+                                },
+                                ["Patch_Xpand_AntiAmend_House-Universal_100_P.pak"] = new()
+                                {
+                                    Size = 225124,
+                                    Sha256 = "aaa1fda2e11e82317258ea6ae78a3666789f1cb5a7505abeab8aad15b01a2c37"
+                                },
+                                ["Patch_Xpand_AntiAmend_Login-Universal_100_P.pak"] = new()
+                                {
+                                    Size = 2257,
+                                    Sha256 = "616abaf0720090d39edacafdbc0369299c9f39304067a2e3c3dcb28bf614b01e"
+                                },
+                                ["Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak"] = new()
+                                {
+                                    Size = 815692244,
+                                    Sha256 = "23c64ce06ea4158867dc654c076e982ad70d0dd712b0d4ccc49a1c97513b8884"
+                                },
+                                ["Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak"] = new()
+                                {
+                                    Size = 132276528,
+                                    Sha256 = "f8d8770aca852283fb1d6f9def5ad8ee2351a65ed9bf496c05f0870f9ce24d07"
+                                },
+                                ["Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak"] = new()
+                                {
+                                    Size = 136663,
+                                    Sha256 = "2ffab285ca22dba5e5a86eda7d9a75972f2a3e2da22b816704225e327fbcb8fb"
+                                }
+                            }
+                        },
+                        new ModReleaseVariant
+                        {
+                            Id = "2026-12-01",
+                            Label = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                            {
+                                ["zh_CN"] = "旧版本 (1201 经典版)",
+                                ["zh_TW"] = "舊版本 (1201 經典版)",
+                                ["en_US"] = "Legacy (1201 Classic)"
+                            },
+                            Version = "2026-12-01",
+                            Tag = "AntiAmend-2026-12-01-19-16-25",
+                            ReleaseUrl = "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/tag/AntiAmend-2026-12-01-19-16-25",
+                            DownloadUrls =
+                            [
+                                "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak",
+                                "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak",
+                                "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_House-Universal_100_P.pak",
+                                "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Login-Universal_100_P.pak",
+                                "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak",
+                                "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak",
+                                "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak"
+                            ],
+                            Checksums = new Dictionary<string, ModAssetChecksum>(StringComparer.OrdinalIgnoreCase)
+                            {
+                                ["Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak"] = new()
+                                {
+                                    Size = 34186774,
+                                    Sha256 = "5cb88f762eb6d9b9aee742d5b47b77a5f3daad8b34e0e8010b6e15f4f517b170"
+                                },
+                                ["Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak"] = new()
+                                {
+                                    Size = 26282,
+                                    Sha256 = "be80626f9c49219c7877d4372db3775cb22b027d02b0633eba6b43b55e00fbaa"
+                                },
+                                ["Patch_Xpand_AntiAmend_House-Universal_100_P.pak"] = new()
+                                {
+                                    Size = 184176,
+                                    Sha256 = "67f5bfb1f51e586c3657f6dac4008ac9320548d8b87ddf49133821d79aa4733e"
+                                },
+                                ["Patch_Xpand_AntiAmend_Login-Universal_100_P.pak"] = new()
+                                {
+                                    Size = 2257,
+                                    Sha256 = "616abaf0720090d39edacafdbc0369299c9f39304067a2e3c3dcb28bf614b01e"
+                                },
+                                ["Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak"] = new()
+                                {
+                                    Size = 211583257,
+                                    Sha256 = "2cbee0cea70ecda69802825cf2f93980a97562399140419b2a46c7a1cfa7d1df"
+                                },
+                                ["Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak"] = new()
+                                {
+                                    Size = 2566902,
+                                    Sha256 = "8c66c9052dc4b398342bf500241be261e4e559d047efd5f601212d86d0df9e13"
+                                },
+                                ["Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak"] = new()
+                                {
+                                    Size = 136663,
+                                    Sha256 = "d783d381ad7a41a5d800e7a9cdeedd3a057e675168ff804541dd9cad48302eb2"
+                                }
+                            }
+                        }
+                    ],
                     PlaceholderNote = ""
                 },
                 Match = new ModMatchRules

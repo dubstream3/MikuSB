@@ -128,13 +128,13 @@
       },
       "category": "anti_amend",
       "description": "Snowbreak Anti-Amend multi-module pak suite (Basic / Model / 2D / Plot / Scene / House / Login). Managed as a single toggle.",
-      "version": "2026-12-01",
+      "version": "2026-12-17",
       "priority": 30,
       "expected_file_count": 7,
       "unlocks_retired_dlc_eras": false,
       "source": {
         "type": "github",
-        "url": "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/tag/AntiAmend-2026-12-01-19-16-25",
+        "url": "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/tag/AntiAmend-3.6.0.227-2026-12-17",
         "repo": "dubstream3/Snowbreak-AnitAmend",
         "label": "GitHub Release"
       },
@@ -142,49 +142,152 @@
         "enabled": true,
         "provider": "github",
         "repo": "dubstream3/Snowbreak-AnitAmend",
-        "tag": "AntiAmend-2026-12-01-19-16-25",
-        "release_url": "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/tag/AntiAmend-2026-12-01-19-16-25",
+        "tag": "AntiAmend-3.6.0.227-2026-12-17",
+        "release_url": "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/tag/AntiAmend-3.6.0.227-2026-12-17",
         "asset_pattern": "^Patch_Xpand_AntiAmend_.*_P\\.pak$",
         "download_url": "",
         "download_urls": [
-          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak",
-          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak",
-          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_House-Universal_100_P.pak",
-          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Login-Universal_100_P.pak",
-          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak",
-          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak",
-          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak"
+          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak",
+          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak",
+          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_House-Universal_100_P.pak",
+          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Login-Universal_100_P.pak",
+          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak",
+          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak",
+          "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak"
         ],
         "checksums": {
           "Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak": {
-            "size": 34186774,
-            "sha256": "5cb88f762eb6d9b9aee742d5b47b77a5f3daad8b34e0e8010b6e15f4f517b170"
+            "size": 1268130446,
+            "sha256": "0ef9779bf7429e4dc0a6a0ce776bac968ec3ee4b66a4affd2e12346b698475fc"
           },
           "Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak": {
-            "size": 26282,
-            "sha256": "be80626f9c49219c7877d4372db3775cb22b027d02b0633eba6b43b55e00fbaa"
+            "size": 27161,
+            "sha256": "1b4f4adb10de77a2c442db4dd56e7111dfb4d38165b230a25b0863b3ccda6842"
           },
           "Patch_Xpand_AntiAmend_House-Universal_100_P.pak": {
-            "size": 184176,
-            "sha256": "67f5bfb1f51e586c3657f6dac4008ac9320548d8b87ddf49133821d79aa4733e"
+            "size": 225124,
+            "sha256": "aaa1fda2e11e82317258ea6ae78a3666789f1cb5a7505abeab8aad15b01a2c37"
           },
           "Patch_Xpand_AntiAmend_Login-Universal_100_P.pak": {
             "size": 2257,
             "sha256": "616abaf0720090d39edacafdbc0369299c9f39304067a2e3c3dcb28bf614b01e"
           },
           "Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak": {
-            "size": 211583257,
-            "sha256": "2cbee0cea70ecda69802825cf2f93980a97562399140419b2a46c7a1cfa7d1df"
+            "size": 815692244,
+            "sha256": "23c64ce06ea4158867dc654c076e982ad70d0dd712b0d4ccc49a1c97513b8884"
           },
           "Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak": {
-            "size": 2566902,
-            "sha256": "8c66c9052dc4b398342bf500241be261e4e559d047efd5f601212d86d0df9e13"
+            "size": 132276528,
+            "sha256": "f8d8770aca852283fb1d6f9def5ad8ee2351a65ed9bf496c05f0870f9ce24d07"
           },
           "Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak": {
             "size": 136663,
-            "sha256": "d783d381ad7a41a5d800e7a9cdeedd3a057e675168ff804541dd9cad48302eb2"
+            "sha256": "2ffab285ca22dba5e5a86eda7d9a75972f2a3e2da22b816704225e327fbcb8fb"
           }
         },
+        "default_variant": "2026-12-17",
+        "variants": [
+          {
+            "id": "2026-12-17",
+            "label": {
+              "zh_CN": "1217 最新版 (3.6.0.227 合并版)",
+              "zh_TW": "1217 最新版 (3.6.0.227 合併版)",
+              "en_US": "1217 Latest (3.6.0.227 Merged)"
+            },
+            "version": "2026-12-17",
+            "tag": "AntiAmend-3.6.0.227-2026-12-17",
+            "release_url": "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/tag/AntiAmend-3.6.0.227-2026-12-17",
+            "download_urls": [
+              "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak",
+              "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak",
+              "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_House-Universal_100_P.pak",
+              "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Login-Universal_100_P.pak",
+              "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak",
+              "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak",
+              "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-3.6.0.227-2026-12-17/Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak"
+            ],
+            "checksums": {
+              "Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak": {
+                "size": 1268130446,
+                "sha256": "0ef9779bf7429e4dc0a6a0ce776bac968ec3ee4b66a4affd2e12346b698475fc"
+              },
+              "Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak": {
+                "size": 27161,
+                "sha256": "1b4f4adb10de77a2c442db4dd56e7111dfb4d38165b230a25b0863b3ccda6842"
+              },
+              "Patch_Xpand_AntiAmend_House-Universal_100_P.pak": {
+                "size": 225124,
+                "sha256": "aaa1fda2e11e82317258ea6ae78a3666789f1cb5a7505abeab8aad15b01a2c37"
+              },
+              "Patch_Xpand_AntiAmend_Login-Universal_100_P.pak": {
+                "size": 2257,
+                "sha256": "616abaf0720090d39edacafdbc0369299c9f39304067a2e3c3dcb28bf614b01e"
+              },
+              "Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak": {
+                "size": 815692244,
+                "sha256": "23c64ce06ea4158867dc654c076e982ad70d0dd712b0d4ccc49a1c97513b8884"
+              },
+              "Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak": {
+                "size": 132276528,
+                "sha256": "f8d8770aca852283fb1d6f9def5ad8ee2351a65ed9bf496c05f0870f9ce24d07"
+              },
+              "Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak": {
+                "size": 136663,
+                "sha256": "2ffab285ca22dba5e5a86eda7d9a75972f2a3e2da22b816704225e327fbcb8fb"
+              }
+            }
+          },
+          {
+            "id": "2026-12-01",
+            "label": {
+              "zh_CN": "旧版本 (1201 经典版)",
+              "zh_TW": "舊版本 (1201 經典版)",
+              "en_US": "Legacy (1201 Classic)"
+            },
+            "version": "2026-12-01",
+            "tag": "AntiAmend-2026-12-01-19-16-25",
+            "release_url": "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/tag/AntiAmend-2026-12-01-19-16-25",
+            "download_urls": [
+              "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak",
+              "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak",
+              "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_House-Universal_100_P.pak",
+              "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Login-Universal_100_P.pak",
+              "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak",
+              "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak",
+              "https://github.com/dubstream3/Snowbreak-AnitAmend/releases/download/AntiAmend-2026-12-01-19-16-25/Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak"
+            ],
+            "checksums": {
+              "Patch_Xpand_AntiAmend_2D-WindowsNoEditor_100_P.pak": {
+                "size": 34186774,
+                "sha256": "5cb88f762eb6d9b9aee742d5b47b77a5f3daad8b34e0e8010b6e15f4f517b170"
+              },
+              "Patch_Xpand_AntiAmend_Basic-Universal_100_P.pak": {
+                "size": 26282,
+                "sha256": "be80626f9c49219c7877d4372db3775cb22b027d02b0633eba6b43b55e00fbaa"
+              },
+              "Patch_Xpand_AntiAmend_House-Universal_100_P.pak": {
+                "size": 184176,
+                "sha256": "67f5bfb1f51e586c3657f6dac4008ac9320548d8b87ddf49133821d79aa4733e"
+              },
+              "Patch_Xpand_AntiAmend_Login-Universal_100_P.pak": {
+                "size": 2257,
+                "sha256": "616abaf0720090d39edacafdbc0369299c9f39304067a2e3c3dcb28bf614b01e"
+              },
+              "Patch_Xpand_AntiAmend_Model-WindowsNoEditor_100_P.pak": {
+                "size": 211583257,
+                "sha256": "2cbee0cea70ecda69802825cf2f93980a97562399140419b2a46c7a1cfa7d1df"
+              },
+              "Patch_Xpand_AntiAmend_Plot-Universal_100_P.pak": {
+                "size": 2566902,
+                "sha256": "8c66c9052dc4b398342bf500241be261e4e559d047efd5f601212d86d0df9e13"
+              },
+              "Patch_Xpand_AntiAmend_Scene-Universal_100_P.pak": {
+                "size": 136663,
+                "sha256": "d783d381ad7a41a5d800e7a9cdeedd3a057e675168ff804541dd9cad48302eb2"
+              }
+            }
+          }
+        ],
         "placeholder_note": ""
       },
       "match": {
