@@ -64,6 +64,40 @@ public static class AchievementClaimService
         return true;
     }
 
+    public static bool AddProgress(PlayerInstance player, uint groupId, uint id, uint delta, uint checkValue, NtfSyncPlayer sync)
+    {
+        if (delta == 0)
+            return false;
+
+        var target = checkValue == 0 ? MaxProgress : Math.Min(checkValue, MaxProgress);
+        var attr = player.Attributes.GetOrCreate(groupId, id);
+        var cur = (attr.Val >> ProgressShift) & MaxProgress;
+        if (cur >= target)
+            return false;
+
+        var next = Math.Min(target, cur + delta);
+        attr.Val = (attr.Val & ClaimedBit) | (next << ProgressShift);
+        player.Attributes.SyncTo(sync, attr);
+        return true;
+    }
+
+    public static bool SetMaxProgress(PlayerInstance player, uint groupId, uint id, uint value, uint checkValue, NtfSyncPlayer sync)
+    {
+        if (value == 0)
+            return false;
+
+        var target = checkValue == 0 ? MaxProgress : Math.Min(checkValue, MaxProgress);
+        var attr = player.Attributes.GetOrCreate(groupId, id);
+        var cur = (attr.Val >> ProgressShift) & MaxProgress;
+        var next = Math.Min(target, Math.Max(cur, value));
+        if (next == cur)
+            return false;
+
+        attr.Val = (attr.Val & ClaimedBit) | (next << ProgressShift);
+        player.Attributes.SyncTo(sync, attr);
+        return true;
+    }
+
     /// <summary>
     /// Claims a finished row: grants every reward row, sets the claimed bit and saves.
     /// Returns the granted rows (the client feeds them into Item.Gain), or null when the row is

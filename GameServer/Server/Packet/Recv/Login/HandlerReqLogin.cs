@@ -136,9 +136,6 @@ public class HandlerReqLogin : Handler
             await connection.SendPacket(CmdIds.NtfLogout);
             return;
         }
-        if (!ResourceManager.IsLoaded)
-            // resource manager not loaded, return
-            return;
         await CompleteLogin(connection, account, false);
     }
 
@@ -212,6 +209,14 @@ public class HandlerReqLogin : Handler
             }
         }
 
+        // Ensure 「麻辣火锅营地」 (gift010, AreaId=0, Index=10 -> gid=101, sid=11 low 3 bits) is placed by default.
+        var curHotpotSlot = player.Attributes.GetValue(101, 11);
+        if ((curHotpotSlot & 0b111u) == 0)
+        {
+            player.Attributes.Set(101, 11, curHotpotSlot | 1u);
+            repairedPubFurniture = true;
+        }
+
         var seedInitialBootstrap = !player.Data.InitialBootstrapSeeded;
         if (seedInitialBootstrap)
         {
@@ -246,7 +251,10 @@ public class HandlerReqLogin : Handler
             $"Debug-{DateTime.Now:yyyy-MM-dd HH-mm-ss}.log");
         await player.OnEnterGame();
         player.BuildPlayerAttr();
-        if (seedInitialBootstrap || migratedBootstrap || repairedPubFurniture || seededCurrencies > 0 || recoveredVigor > 0)
+        var purgedBannedItems = player.InventoryManager.PurgeBannedAndEmptyItems();
+        if (purgedBannedItems > 0)
+            Logger.Info($"Purged {purgedBannedItems} banned/empty inventory item(s) for uid={account.Uid}.");
+        if (seedInitialBootstrap || migratedBootstrap || repairedPubFurniture || seededCurrencies > 0 || recoveredVigor > 0 || purgedBannedItems > 0)
         {
             player.Data.InitialBootstrapSeeded = true;
             DatabaseHelper.CommitAccountState(player.Data, player.CharacterManager.CharacterData,
@@ -350,6 +358,7 @@ public class HandlerReqLogin : Handler
 
         await connection.Player.OnHeartBeat();
         await connection.SendPacket(new PacketNtfUpdateFriend(connection.Player!));
+        await Game.Mail.MailService.PushAllMailsAsync(connection.Player!);
         ApplySavedGirlSkinTypes(connection.Player!);
         await SendGirlSkinTypeOnLogin(connection);
         if (connection.IsOnline)

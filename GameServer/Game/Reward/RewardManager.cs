@@ -420,6 +420,41 @@ public sealed class RewardManager(PlayerInstance player) : BasePlayerManager(pla
             case "cashbox" when otherItem.Param1 > 0:
                 Player.AddCurrency(otherItem.Param1, reward.Count, sync);
                 return true;
+            case "itembox" when otherItem.UseMode == 1 && otherItem.Param1 > 0
+                && GameData.BoxData.TryGetValue(otherItem.Param1, out var boxRows)
+                && boxRows.All(x => x.IsFix):
+            {
+                var expanded = false;
+                for (var openIdx = 0u; openIdx < reward.Count; openIdx++)
+                {
+                    foreach (var boxRow in boxRows)
+                    {
+                        var r = boxRow.Reward;
+                        if (r.Count >= 5 && await GrantRewardAsync(
+                                new RewardEntry(r[0], r[1], r[2], r[3], r[4]), sync, grantPlayerLevelRewards))
+                        {
+                            expanded = true;
+                        }
+                    }
+                }
+                return expanded;
+            }
+            case "riki_souvenir_box":
+            {
+                if (otherItem.Param1 > 0)
+                    Riki.RikiUnlockService.UnlockRikiId(Player, otherItem.Param1, sync, setNewDot: true);
+
+                var item = await Player.InventoryManager.AddOtherItem(
+                    (ItemTypeEnum)reward.Genre,
+                    reward.Detail,
+                    reward.Particular,
+                    reward.Level,
+                    reward.Count,
+                    sendPacket: false);
+                if (item != null)
+                    sync.Items.Add(item.ToProto());
+                return item != null || otherItem.Param1 > 0;
+            }
             default:
             {
                 var item = await Player.InventoryManager.AddOtherItem(

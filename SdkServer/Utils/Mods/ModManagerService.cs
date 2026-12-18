@@ -202,7 +202,7 @@ public static class ModManagerService
                 {
                     foreach (var rule in compiledCatalog)
                     {
-                        if (rule.MatchesContent(item.Inspection.AllPaths))
+                        if (rule.MatchesContent(item.ActiveName, item.Inspection.AllPaths))
                         {
                             matchedRule = rule;
                             matchMethod = "pak_content";
@@ -974,17 +974,22 @@ public static class ModManagerService
             _minContentMatches = Math.Max(1, entry.Match?.MinContentMatches ?? 1);
         }
 
+        public bool IsFileExcluded(string activeFileName) =>
+            _fileExcludes.Any(rx => rx.IsMatch(activeFileName));
+
         public bool MatchesFilename(string activeFileName)
         {
             if (_fileIncludes.Count == 0)
                 return false;
-            if (_fileExcludes.Any(rx => rx.IsMatch(activeFileName)))
+            if (IsFileExcluded(activeFileName))
                 return false;
             return _fileIncludes.Any(rx => rx.IsMatch(activeFileName));
         }
 
-        public bool MatchesContent(IReadOnlyList<string> paths)
+        public bool MatchesContent(string activeFileName, IReadOnlyList<string> paths)
         {
+            if (IsFileExcluded(activeFileName))
+                return false;
             if (_contentIncludes.Count == 0 || paths.Count == 0)
                 return false;
 

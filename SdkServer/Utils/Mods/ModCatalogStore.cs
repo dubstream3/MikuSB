@@ -72,18 +72,28 @@ public static class ModCatalogStore
 
                 // Preserve built-in checksums when an older on-disk catalog.json lacks them
                 // and still points at the same download URLs.
-                if (merged.TryGetValue(entry.Id, out var builtin)
-                    && entry.OnlineDownload is { } dl
-                    && builtin.OnlineDownload is { } builtinDl)
+                if (merged.TryGetValue(entry.Id, out var builtin))
                 {
-                    if (dl.Checksums.Count == 0 && builtinDl.Checksums.Count > 0 && SameDownloadTargets(dl, builtinDl))
-                        dl.Checksums = new Dictionary<string, ModAssetChecksum>(builtinDl.Checksums, StringComparer.OrdinalIgnoreCase);
-
-                    if (dl.Variants.Count == 0 && builtinDl.Variants.Count > 0)
+                    if (entry.OnlineDownload is { } dl && builtin.OnlineDownload is { } builtinDl)
                     {
-                        dl.Variants = builtinDl.Variants;
-                        if (string.IsNullOrWhiteSpace(dl.DefaultVariant))
-                            dl.DefaultVariant = builtinDl.DefaultVariant;
+                        if (dl.Checksums.Count == 0 && builtinDl.Checksums.Count > 0 && SameDownloadTargets(dl, builtinDl))
+                            dl.Checksums = new Dictionary<string, ModAssetChecksum>(builtinDl.Checksums, StringComparer.OrdinalIgnoreCase);
+
+                        if (dl.Variants.Count == 0 && builtinDl.Variants.Count > 0)
+                        {
+                            dl.Variants = builtinDl.Variants;
+                            if (string.IsNullOrWhiteSpace(dl.DefaultVariant))
+                                dl.DefaultVariant = builtinDl.DefaultVariant;
+                        }
+                    }
+
+                    // Upgrade legacy overly broad anti-amend content rules from older on-disk catalog.json
+                    // so unrelated third-party character/plot mods are not absorbed into anti-amend.
+                    if (string.Equals(entry.Id, "anti-amend", StringComparison.OrdinalIgnoreCase)
+                        && entry.Match?.ContentAnyPatterns is { } legacyPatterns
+                        && legacyPatterns.Any(p => p.Contains("girl\\d+.*_d", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        entry.Match = builtin.Match;
                     }
                 }
 
@@ -752,18 +762,15 @@ public static class ModCatalogStore
                     ],
                     ExcludeFilePatterns =
                     [
-                        @"ZDorm"
+                        @"ZDorm",
+                        @"^Patch_Xpand_AntiAmend_(?!(Basic|House|Login|Plot|Riki|Scene|2D|Model)-).*\.pak$"
                     ],
                     ContentAnyPatterns =
                     [
                         @"^Game/Content/Script/Resource/ResourceAmend\.lua$",
-                        @"^Game/Content/Spine/Hero/Girl\d+",
-                        @"^Game/Content/Characters/Girl/girl\d+.*_d\.(uasset|uexp|ubulk)$",
                         @"^Game/Content/Blueprints/House/Character/HouseCharacterTemplate\.",
                         @"^Game/Content/Plot/CgPlot/Login_Plots/",
-                        @"^Game/Content/Blueprints/Plot/Plots/",
-                        @"^Game/Content/Settings/riki/Riki\.txt$",
-                        @"^Game/Content/Blueprints/Character/InteractionShow/"
+                        @"^Game/Content/Settings/riki/Riki\.txt$"
                     ],
                     ContentExcludePatterns =
                     [

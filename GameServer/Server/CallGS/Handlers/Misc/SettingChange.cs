@@ -1,3 +1,4 @@
+using MikuSB.Database;
 using MikuSB.Proto;
 using MikuSB.GameServer.Game.Player;
 using System.Text.Json.Serialization;
@@ -15,16 +16,25 @@ public class SettingChange : CallGSHandler<List<SettingChangeParam>>
     {
         var player = context.Player;
         var sync = new NtfSyncPlayer();
+        var dirty = false;
 
         foreach (var change in changes)
         {
-            var value = player.Attributes.GetStringValue(PlayerSettingGid, change.Id);
-
-            if (value == null)
+            if (change.Value != null)
+            {
+                var strAttr = player.Attributes.SetString(PlayerSettingGid, change.Id, change.Value);
+                player.Attributes.SyncTo(sync, strAttr);
+                dirty = true;
                 continue;
+            }
 
-            player.Attributes.SyncTo(sync, player.Attributes.GetString(PlayerSettingGid, change.Id)!);
+            var existing = player.Attributes.GetString(PlayerSettingGid, change.Id);
+            if (existing != null)
+                player.Attributes.SyncTo(sync, existing);
         }
+
+        if (dirty)
+            DatabaseHelper.SaveDatabaseType(player.Data);
 
         if (sync.CustomStr.Count > 0)
             await context.Connection.SendPacket(CmdIds.NtfSyncAttr, sync);
@@ -37,4 +47,7 @@ public sealed class SettingChangeParam
 {
     [JsonPropertyName("id")]
     public uint Id { get; set; }
+
+    [JsonPropertyName("value")]
+    public string? Value { get; set; }
 }

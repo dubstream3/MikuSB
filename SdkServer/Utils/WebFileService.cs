@@ -27,15 +27,11 @@ public static class WebFileService
     {
         var path = context.Request.Path.Value ?? "";
         var relative = path[Prefix.Length..].TrimStart('/');
-        var root = Path.GetFullPath(Path.Combine(
-            AppContext.BaseDirectory, ConfigManager.Config.Path.ConfigPath, "WebFile"));
-        var candidate = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
-
-        if (candidate.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-            && File.Exists(candidate))
+        var candidate = ResolveStaticFile(relative);
+        if (candidate != null)
         {
-            context.Response.ContentType = "application/json; charset=utf-8";
-            await context.Response.WriteAsync(await File.ReadAllTextAsync(candidate));
+            context.Response.ContentType = GetContentType(candidate);
+            await context.Response.SendFileAsync(candidate);
             return;
         }
 
@@ -50,6 +46,13 @@ public static class WebFileService
         {
             Logger.Info($"Serving built-in banner config for {relative}.");
             await WriteJsonAsync(context, new { banner = Array.Empty<object>() });
+            return;
+        }
+
+        if (relative.EndsWith("mail/favorMails.json", StringComparison.OrdinalIgnoreCase))
+        {
+            Logger.Info($"Serving empty fallback favorMails.json for {relative}.");
+            await WriteJsonAsync(context, Array.Empty<object>());
             return;
         }
 
@@ -108,6 +111,42 @@ public static class WebFileService
         };
         return new { announce = posts };
     }
+
+    private static string? ResolveStaticFile(string relative)
+    {
+        var relOs = relative.Replace('/', Path.DirectorySeparatorChar);
+        string[] roots =
+        [
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ConfigManager.Config.Path.ConfigPath, "WebFile")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ConfigManager.Config.Path.ResourcePath, "WebFile")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ConfigManager.Config.Path.ResourcePath))
+        ];
+
+        foreach (var root in roots)
+        {
+            var candidate = Path.GetFullPath(Path.Combine(root, relOs));
+            if (candidate.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                && File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static string GetContentType(string filePath) => Path.GetExtension(filePath).ToLowerInvariant() switch
+    {
+        ".json" => "application/json; charset=utf-8",
+        ".txt" => "text/plain; charset=utf-8",
+        ".html" or ".htm" => "text/html; charset=utf-8",
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".webp" => "image/webp",
+        ".ogg" => "audio/ogg",
+        ".mp3" => "audio/mpeg",
+        ".wav" => "audio/wav",
+        _ => "application/octet-stream"
+    };
 
     private static async Task WriteJsonAsync(HttpContext context, object payload)
     {

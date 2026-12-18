@@ -40,7 +40,12 @@ public class StarWish_LotteryJigsaw : CallGSHandler<StarWishLotteryJigsawParam>
         if (act == null || !StarWishService.IsOpen(player))
             return Task.FromResult(CallGSResult.Ok(new JsonObject { ["sError"] = "ui.TxtNotOpen" }));
 
-        var times = request.Times == 0 ? 1u : Math.Min(request.Times, MaxTimes);
+        var remaining = (uint)GameData.StarWishJigsawData.Values.Count(part => !StarWishService.OwnsJigsaw(player, part.Id));
+        if (remaining == 0)
+            return Task.FromResult(CallGSResult.Ok(new JsonObject { ["tbJigsaw"] = new JsonArray() }));
+
+        var requestedTimes = request.Times == 0 ? 1u : Math.Min(request.Times, MaxTimes);
+        var times = Math.Min(requestedTimes, remaining);
         var (moneyType, price) = act.LotteryCost;
 
         var sync = new NtfSyncPlayer();

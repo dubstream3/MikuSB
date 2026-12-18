@@ -32,6 +32,7 @@ public class BaseGameItemInfo
     public uint ItemCount { get; set; }
     public ItemTypeEnum ItemType { get; set; }
     public ItemFlagEnum Flag { get; set; } = ItemFlagEnum.FLAG_READED;
+    public uint Expiration { get; set; }
     public uint Level { get; set; }
     public uint Exp { get; set; }
 
@@ -50,7 +51,8 @@ public class BaseGameItemInfo
             Id = UniqueId,
             Template = TemplateId,
             Count = ItemCount,
-            Flag = (uint)Flag
+            Flag = (uint)Flag,
+            Expiration = Expiration
         };
         if (Level > 0 || Exp > 0 || CardAffixs.Count > 0)
         {
@@ -74,6 +76,7 @@ public abstract class GrowableItemInfo : BaseGameItemInfo
 public class GameWeaponInfo : GrowableItemInfo
 {
     [SugarColumn(IsJson = true)] public Dictionary<uint, ulong> PartSlots { get; set; } = [];
+    [SugarColumn(IsJson = true)] public List<uint> Affixs { get; set; } = [];
 
     public override Item ToProto()
     {
@@ -83,6 +86,7 @@ public class GameWeaponInfo : GrowableItemInfo
             Template = TemplateId,
             Count = ItemCount,
             Flag = (uint)Flag,
+            Expiration = Expiration,
             Enhance = new Enhance
             {
                 Level = Level,
@@ -91,6 +95,8 @@ public class GameWeaponInfo : GrowableItemInfo
                 Evolue = Evolue
             }
         };
+        if (Affixs.Count > 0)
+            proto.Enhance.Affixs.AddRange(Affixs);
         foreach (var (slot, uid) in PartSlots)
             proto.Slots[slot] = uid;
         return proto;
@@ -131,6 +137,7 @@ public class GameSupportCardInfo : BaseGameItemInfo
             Template = TemplateId,
             Count = ItemCount,
             Flag = (uint)Flag,
+            Expiration = Expiration,
             Enhance = new Enhance
             {
                 Level = Level,

@@ -1,6 +1,6 @@
-﻿using MikuSB.Enums.Item;
+﻿using MikuSB.Database;
+using MikuSB.Enums.Item;
 using MikuSB.Proto;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace MikuSB.GameServer.Server.CallGS.Handlers.Girl;
@@ -10,7 +10,6 @@ public class Weapon_ShowDefaultPart : CallGSHandler<WeaponShowDefaultPartParam>
 {
     protected override Task<CallGSResult> HandleAsync(CallGSContext context, WeaponShowDefaultPartParam req)
     {
-
         if (req == null)
         {
             return Task.FromResult(CallGSResult.Error("error.BadParam"));
@@ -23,8 +22,13 @@ public class Weapon_ShowDefaultPart : CallGSHandler<WeaponShowDefaultPartParam>
             return Task.FromResult(CallGSResult.Ok("{}"));
         }
 
-        if (req.Flag == 1) weaponData.Flag = ItemFlagEnum.FLAG_WEAPON_DEFAULT;
-        else weaponData.Flag = ItemFlagEnum.FLAG_READED;
+        // Preserve existing flags (FLAG_READED, FLAG_LOCK, FLAG_WEAPON_AUDIO, etc.) when toggling projection.
+        if (req.Flag == 1)
+            weaponData.Flag |= ItemFlagEnum.FLAG_WEAPON_DEFAULT;
+        else
+            weaponData.Flag &= ~ItemFlagEnum.FLAG_WEAPON_DEFAULT;
+
+        DatabaseHelper.SaveDatabaseType(player.InventoryManager.InventoryData);
 
         var sync = new NtfSyncPlayer
         {

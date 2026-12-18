@@ -132,7 +132,7 @@ public class SetGroupFurIndex : IHouseFuncHandler
         var groupId = HouseJson.NumField(root, "GroupId");
         var index = HouseJson.NumField(root, "Index");
         var sync = new NtfSyncPlayer();
-        if (areaId > 0 && groupId is >= 1 and <= 10)
+        if (areaId >= 0 && groupId is >= 1 and <= 10)
         {
             var sid = (uint)(areaId * 50 + 20);
             var prev = HouseAttr.Read(context.Connection.Player!, sid);
@@ -140,6 +140,7 @@ public class SetGroupFurIndex : IHouseFuncHandler
             var mask = ~(0b111u << shift);
             var next = (prev & mask) | (((uint)index & 0b111u) << shift);
             await HouseAttr.SetAsync(context.Connection, sid, next, sync, sendImmediate: true);
+            DatabaseHelper.SaveDatabaseType(context.Connection.Player!.Data);
         }
 
         return CallGSResult.Ok(HouseRequestScript.Synthesize(root), sync);
@@ -163,12 +164,18 @@ public class GiveGiftToArea : IHouseFuncHandler
         var areaId = HouseJson.NumField(root, "AreaId");
         var sync = new NtfSyncPlayer();
         var lastGiftId = 0;
+        var addFurList = new JsonArray();
 
-        if (root["tbGDPLN"] is JsonArray gdplnList)
+        if (root["tbGDPLN"] is JsonArray gdplnList && gdplnList.Count > 0)
         {
-            foreach (var entry in gdplnList)
+            // Support both flat [G, D, P, L, N] (HouseGift.lua:249) and nested [[G, D, P, L, N], ...].
+            IEnumerable<JsonArray> entries = gdplnList[0] is JsonArray
+                ? gdplnList.OfType<JsonArray>()
+                : [gdplnList];
+
+            foreach (var arr in entries)
             {
-                if (entry is not JsonArray arr || arr.Count < 4) continue;
+                if (arr.Count < 4) continue;
                 var g = (uint)HouseJson.ToInt(arr[0]);
                 var d = (uint)HouseJson.ToInt(arr[1]);
                 var p = (uint)HouseJson.ToInt(arr[2]);
@@ -185,9 +192,18 @@ public class GiveGiftToArea : IHouseFuncHandler
                 var sid = HouseFurnitureCatalog.ComputeAreaFurSid(areaId, index, out var shift);
                 var prev = HouseAttr.Read(player, sid);
                 var curCount = (prev >> shift) & 0b111u;
+
+                // Exhibition area (AreaId == 0) trophies are single-placement; guard against duplicate requests.
+                if (areaId == 0 && curCount >= 1)
+                {
+                    addFurList.Add(furTmpId);
+                    continue;
+                }
+
                 var nextCount = Math.Min(7u, Math.Max(1u, curCount + 1u));
                 var next = (prev & ~(0b111u << shift)) | (nextCount << shift);
                 await HouseAttr.SetAsync(context.Connection, sid, next, sync, sendImmediate: false);
+                addFurList.Add(furTmpId);
 
                 // For Pub (70) / Beach (80), also ensure legacy mirror sid if applicable.
                 if (areaId == 80)
@@ -205,7 +221,8 @@ public class GiveGiftToArea : IHouseFuncHandler
         var extra = new JsonObject
         {
             ["FuncName"] = "GiveGiftToAreaSuccess",
-            ["AreaId"] = areaId
+            ["AreaId"] = areaId,
+            ["AddFurList"] = addFurList
         };
         if (lastGiftId > 0)
             extra["GiftId"] = lastGiftId;
@@ -251,7 +268,7 @@ public class ChangeFurnitureFoldByTmpId : IHouseFuncHandler
         var isFold = root["IsFold"]?.GetValue<bool>() ?? false;
         var sync = new NtfSyncPlayer();
 
-        if (areaId is >= 1 and <= 50 &&
+        if (areaId is >= 0 and <= 50 &&
             HouseFurnitureCatalog.TryGetIndex(areaId, tmpId, out var index) &&
             index is >= 0 and <= 30)
         {

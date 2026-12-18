@@ -1,4 +1,5 @@
-﻿using MikuSB.Database.Player;
+using MikuSB.Database;
+using MikuSB.Database.Player;
 using MikuSB.Proto;
 using MikuSB.GameServer.Game.Player;
 using System.Text.Json;
@@ -30,6 +31,7 @@ public class ChangeMainScene : CallGSHandler<ChangeMainSceneParam>
         mainSceneAttr.Val = req.Id;
 
         player.Attributes.SyncTo(sync, mainSceneAttr);
+        DatabaseHelper.SaveDatabaseType(player.Data);
         return Task.FromResult(CallGSResult.Ok(rsp, sync));
     }
 }

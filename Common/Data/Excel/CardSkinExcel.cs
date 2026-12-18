@@ -15,6 +15,8 @@ public class CardSkinExcel : ExcelResource
     public uint Detail { get; set; }
     public uint Particular { get; set; }
     public uint Level { get; set; }
+    [JsonProperty("Close")] public Newtonsoft.Json.Linq.JToken? CloseRaw { get; set; }
+    [JsonIgnore] public bool IsClosed => GameData.IsCloseFlag(CloseRaw);
     public uint Icon { get; set; }
     public int AppearID { get; set; }
     [JsonProperty("profile")] public List<List<int>> Profile { get; set; } = [];
@@ -26,5 +28,7 @@ public class CardSkinExcel : ExcelResource
     public override void Loaded()
     {
         GameData.CardSkinData.Add(Icon, this);
+        if (IsClosed)
+            GameData.RegisterBannedTemplate(Genre, Detail, Particular, Level);
     }
 }

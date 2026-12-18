@@ -70,20 +70,40 @@ public static class RikiUnlockService
         if (!GameData.RikiMonsterData.TryGetValue(monsterId, out var rikiId) || rikiId == 0)
             return 0;
 
+        return UnlockRikiId(player, rikiId, sync, setNewDot: false) ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Unlocks an arbitrary riki entry (e.g. souvenir riki 13001+ from <c>riki_souvenir_box</c>
+    /// or monster riki) in attribute group 103, optionally setting the +500 unseen dot slot.
+    /// </summary>
+    public static bool UnlockRikiId(PlayerInstance player, uint rikiId, NtfSyncPlayer? sync, bool setNewDot = true)
+    {
+        if (rikiId == 0)
+            return false;
+
         var (taskId, bit) = GetTaskSlot(rikiId);
         if (taskId == 0 || bit is < 0 or > 31)
-            return 0;
+            return false;
 
         var attr = player.Attributes.GetOrCreate(GroupId, taskId);
         var mask = 1u << bit;
         if ((attr.Val & mask) != 0)
-            return 0;
+            return false;
 
         attr.Val |= mask;
         if (sync != null)
             player.Attributes.SyncTo(sync, attr);
 
-        return 1;
+        if (setNewDot)
+        {
+            var dotAttr = player.Attributes.GetOrCreate(GroupId, taskId + DotSlotOffset);
+            dotAttr.Val |= mask;
+            if (sync != null)
+                player.Attributes.SyncTo(sync, dotAttr);
+        }
+
+        return true;
     }
 
     /// <summary>

@@ -11,6 +11,8 @@ public class SuppliesExcel : ExcelResource
     public uint Detail { get; set; }
     public uint Particular { get; set; }
     public uint Level { get; set; }
+    [JsonProperty("Close")] public JToken? CloseRaw { get; set; }
+    [JsonIgnore] public bool IsClosed => GameData.IsCloseFlag(CloseRaw);
     [JsonProperty("Color")] public JToken? ColorRaw { get; set; }
     [JsonProperty("ProvideExp")] public JToken? ProvideExpRaw { get; set; }
     [JsonProperty("ConsumeGold")] public JToken? ConsumeGoldRaw { get; set; }
@@ -44,6 +46,8 @@ public class SuppliesExcel : ExcelResource
     {
         GameData.SuppliesData[TemplateId] = this;
         GameData.AllSuppliesData.Add(this);
+        if (IsClosed)
+            GameData.RegisterBannedTemplate(Genre, Detail, Particular, Level);
     }
 
     private static int ReadInt(JToken? token)

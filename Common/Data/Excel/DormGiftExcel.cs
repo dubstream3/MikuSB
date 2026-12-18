@@ -12,6 +12,8 @@ public class DormGiftExcel : ExcelResource
     public uint Detail { get; set; }
     public uint Particular { get; set; }
     public uint Level { get; set; }
+    [Newtonsoft.Json.JsonProperty("Close")] public Newtonsoft.Json.Linq.JToken? CloseRaw { get; set; }
+    [Newtonsoft.Json.JsonIgnore] public bool IsClosed => GameData.IsCloseFlag(CloseRaw);
     public string I18n { get; set; } = "";
 
     [Newtonsoft.Json.JsonProperty("Param1")]
@@ -27,5 +29,7 @@ public class DormGiftExcel : ExcelResource
     public override void Loaded()
     {
         GameData.DormGiftData.Add(GetId(), this);
+        if (IsClosed)
+            GameData.RegisterBannedTemplate(Genre, Detail, Particular, Level);
     }
 }

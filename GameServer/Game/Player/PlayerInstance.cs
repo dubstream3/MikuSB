@@ -291,6 +291,14 @@ public class PlayerInstance(PlayerGameData data)
 
         proto.ShowItems.AddRange(Data.ShowItems);
 
+        var mailData = Mail.MailService.GetMailData(this);
+        var nowUnix = (uint)Util.Extensions.Extensions.GetUnixSec();
+        foreach (var mail in mailData.Mails)
+        {
+            if (!mail.IsDeleted && !mail.IsExpired(nowUnix))
+                proto.MailBox[mail.Mid] = mail.ToPlayerMailProto();
+        }
+
         return proto;
     }
 

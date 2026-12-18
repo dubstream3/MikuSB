@@ -134,6 +134,9 @@ internal static class BossPvpService
             WriteBestRun(player, req.NId, req.NTeamId, req.NTime, score, sync);
         }
 
+        AdvanceBossQuests(player, req.NId, req.NDiff, score, sync);
+        MikuSB.Database.DatabaseHelper.SaveDatabaseType(player.Data);
+
         return (new JsonObject(), sync);
     }
 
@@ -148,6 +151,7 @@ internal static class BossPvpService
 
         var totalSid = GetBossSid(req.NId, 7);
         SetStr(player, totalSid, (ReadInt(player, totalSid) + 1).ToString(CultureInfo.InvariantCulture), sync);
+        MikuSB.Database.DatabaseHelper.SaveDatabaseType(player.Data);
 
         return (new JsonObject(), sync);
     }
@@ -184,13 +188,83 @@ internal static class BossPvpService
             WriteBestRun(player, req.NId, 0, 0, score, sync);
         }
 
+        AdvanceBossQuests(player, req.NId, req.NDiff, score, sync);
+        MikuSB.Database.DatabaseHelper.SaveDatabaseType(player.Data);
+
         return (new { }, sync);
     }
 
-    public static object HandleGetReward(string? param)
+    public static async Task<(JsonObject Response, NtfSyncPlayer Sync)> HandleGetRewardAsync(PlayerInstance player, string? param)
     {
-        _ = Deserialize<RewardParam>(param);
-        return new { tbAward = Array.Empty<object>() };
+        var req = Deserialize<RewardParam>(param);
+        var sync = new NtfSyncPlayer();
+        var allAwards = new JsonArray();
+
+        if (req?.TaskIds is { Count: > 0 })
+        {
+            foreach (var taskId in req.TaskIds)
+            {
+                if (taskId == 0) continue;
+                JsonArray? granted = null;
+
+                if (GameData.ActivityQuestData.TryGetValue(taskId, out var quest))
+                {
+                    var rewards = Achievement.AchievementClaimService.ReadRewardRows(quest.Rewards);
+                    granted = await Achievement.AchievementClaimService.TryClaimAsync(
+                        player, Achievement.AchievementClaimService.QuestGroupId, taskId, quest.CheckValue, rewards, sync);
+                }
+                else if (GameData.AchievementData.TryGetValue(taskId, out var ach))
+                {
+                    var rewards = Achievement.AchievementClaimService.ReadRewardRows(ach.Rewards);
+                    granted = await Achievement.AchievementClaimService.TryClaimAsync(
+                        player, Achievement.AchievementClaimService.NormalGroupId, taskId, ach.CheckValue, rewards, sync);
+                }
+
+                if (granted != null)
+                {
+                    foreach (var row in granted)
+                        allAwards.Add(row?.DeepClone());
+                }
+            }
+        }
+
+        return (new JsonObject { ["tbAward"] = allAwards }, sync);
+    }
+
+    private static void AdvanceBossQuests(PlayerInstance player, uint bossId, int diff, int score, NtfSyncPlayer sync)
+    {
+        // Advance neural simulation / boss achievements (group 2) and activity quests (group 7).
+        var bossIdStr = bossId.ToString(CultureInfo.InvariantCulture);
+        foreach (var ach in GameData.AchievementData.Values)
+        {
+            var gotoUi = ach.GotoUi?.ToString() ?? "";
+            if (!gotoUi.Contains("Boss", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var paramText = ach.Param?.ToString() ?? "";
+            if (paramText.Length > 0 && !paramText.Contains(bossIdStr, StringComparison.Ordinal))
+            {
+                if (uint.TryParse(paramText.Trim('[', ']', '{', '}', '"'), out var reqDiff) && reqDiff > 0 && diff < reqDiff)
+                    continue;
+            }
+
+            Achievement.AchievementClaimService.AddProgress(
+                player, Achievement.AchievementClaimService.NormalGroupId, ach.Id, 1, ach.CheckValue, sync);
+        }
+
+        foreach (var quest in GameData.ActivityQuestData.Values)
+        {
+            var desc = quest.Describe?.ToString() ?? "";
+            if (!desc.Contains("boss", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (score > 0 && quest.CheckValue >= 1000)
+                Achievement.AchievementClaimService.SetMaxProgress(
+                    player, Achievement.AchievementClaimService.QuestGroupId, quest.Id, (uint)score, quest.CheckValue, sync);
+            else
+                Achievement.AchievementClaimService.AddProgress(
+                    player, Achievement.AchievementClaimService.QuestGroupId, quest.Id, 1, quest.CheckValue, sync);
+        }
     }
 
     public static NtfSyncPlayer Reset(PlayerInstance player)

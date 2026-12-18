@@ -16,6 +16,8 @@ public class OtherItemExcel : ExcelResource
     public uint Detail { get; set; }
     public uint Particular { get; set; }
     public uint Level { get; set; }
+    [JsonProperty("Close")] public JToken? CloseRaw { get; set; }
+    [JsonIgnore] public bool IsClosed => GameData.IsCloseFlag(CloseRaw);
     public string LuaType { get; set; } = "";
     [JsonProperty("UseMode")] public JToken? UseModeRaw { get; set; }
     [JsonProperty("Param1")] public JToken? Param1Raw { get; set; }
@@ -37,6 +39,8 @@ public class OtherItemExcel : ExcelResource
     public override void Loaded()
     {
         GameData.OtherItemData[TemplateId] = this;
+        if (IsClosed)
+            GameData.RegisterBannedTemplate(Genre, Detail, Particular, Level);
     }
 
     private static uint ReadUInt(JToken? token)

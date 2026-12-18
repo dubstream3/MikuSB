@@ -11,8 +11,18 @@ public class SupportCardExcel : ExcelResource
     public uint Detail { get; set; }
     public uint Particular { get; set; }
     public uint Level { get; set; }
+    [JsonProperty("Close")] public JToken? CloseRaw { get; set; }
+    [JsonIgnore] public bool IsClosed => GameData.IsCloseFlag(CloseRaw);
     public uint Icon { get; set; }
     public uint ProvideExp { get; set; }
+    [JsonProperty("ConsumeGold")] public JToken? ConsumeGoldRaw { get; set; }
+    [JsonIgnore] public uint ConsumeGold => ConsumeGoldRaw?.Type switch
+    {
+        JTokenType.Integer => (uint)Math.Max(0, ConsumeGoldRaw.Value<long>()),
+        JTokenType.Float => (uint)Math.Max(0, ConsumeGoldRaw.Value<decimal>()),
+        JTokenType.String when uint.TryParse(ConsumeGoldRaw.Value<string>(), out var v) => v,
+        _ => 0
+    };
     public uint Color { get; set; }
     [JsonProperty("RecycleID")] public int RecycleID { get; set; }
     [JsonProperty("LevelLimitID")] public int LevelLimitId { get; set; }
@@ -49,6 +59,8 @@ public class SupportCardExcel : ExcelResource
     public override void Loaded()
     {
         GameData.SupportCardData.Add(this);
+        if (IsClosed)
+            GameData.RegisterBannedTemplate(Genre, Detail, Particular, Level);
     }
 
     private static IReadOnlyList<uint> ParseFlatCost(JToken? token)

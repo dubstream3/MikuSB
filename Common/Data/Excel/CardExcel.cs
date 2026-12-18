@@ -10,6 +10,8 @@ public class CardExcel : ExcelResource
     public uint Detail { get; set; }
     public uint Particular { get; set; }
     public uint Level { get; set; }
+    [JsonProperty("Close")] public Newtonsoft.Json.Linq.JToken? CloseRaw { get; set; }
+    [JsonIgnore] public bool IsClosed => GameData.IsCloseFlag(CloseRaw);
     public uint Color { get; set; }
     public uint Icon { get; set; }
     public uint InitBreak { get; set; }
@@ -31,5 +33,7 @@ public class CardExcel : ExcelResource
     public override void Loaded()
     {
         GameData.CardData.Add(Icon, this);
+        if (IsClosed)
+            GameData.RegisterBannedTemplate(Genre, Detail, Particular, Level);
     }
 }

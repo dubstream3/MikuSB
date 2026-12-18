@@ -1,7 +1,9 @@
 using System.Text.Json.Nodes;
 using MikuSB.Data;
 using MikuSB.Database;
+using MikuSB.GameServer.Game.Achievement;
 using MikuSB.GameServer.Game.Player;
+using MikuSB.GameServer.Game.Riki;
 using MikuSB.Proto;
 using MikuSB.Util;
 
@@ -94,14 +96,59 @@ internal static class Rogue3DSettlement
                 ? player.Rogue3DManager.ResetSeasonLevel()
                 : player.Rogue3DManager.ResetLevel();
             sync.Custom.Add(resetSync.Custom);
+            sync.CustomStr.Add(resetSync.CustomStr);
+
+            // Unlock monsters reported in the run.
+            RikiUnlockService.UnlockMonsters(player, tbParam, sync);
+
+            // Grant adventure exp (124,2) and advance adventure level (124,3) so Rogue3D_GetLevelAward works.
+            var gainExp = diffId >= 100 ? 1200u : Math.Max(300u, diffId * 300u);
+            var expAttr = player.Attributes.Add(AttrIds.Rogue3D.Gid, AttrIds.Rogue3D.CurrentExpSid, gainExp);
+            player.Attributes.SyncTo(sync, expAttr);
+
+            var actId = player.Attributes.GetValue(AttrIds.Rogue3D.Gid, AttrIds.Rogue3D.ActivitySid);
+            if (actId == 0 && GameData.Rogue3DLevelAwardsByAct.Count > 0)
+                actId = GameData.Rogue3DLevelAwardsByAct.Keys.Max();
+
+            var newLevel = expAttr.Val / 1000u;
+            if (actId != 0 && GameData.Rogue3DLevelAwardsByAct.TryGetValue(actId, out var awardTable) && awardTable.Count > 0)
+            {
+                var maxLv = awardTable.Keys.Max();
+                newLevel = Math.Min(maxLv, Math.Max(1u, newLevel));
+            }
+            var curLv = player.Attributes.GetValue(AttrIds.Rogue3D.Gid, AttrIds.Rogue3D.CurrentLevelSid);
+            if (newLevel > curLv)
+            {
+                var lvAttr = player.Attributes.Set(AttrIds.Rogue3D.Gid, AttrIds.Rogue3D.CurrentLevelSid, newLevel);
+                player.Attributes.SyncTo(sync, lvAttr);
+            }
+
+            // Grant Rogue3D tech points (currency 25).
+            var techGain = diffId >= 100 ? 300u : Math.Max(100u, diffId * 100u);
+            player.AddCurrency(AttrIds.Rogue3D.TechPointCurrencyType, techGain, sync);
+
+            // Advance Rogue3D activity quests (group 7).
+            foreach (var quest in GameData.ActivityQuestData.Values)
+            {
+                var desc = quest.Describe?.ToString() ?? "";
+                if (desc.Contains("rogue", StringComparison.OrdinalIgnoreCase))
+                {
+                    AchievementClaimService.AddProgress(
+                        player, AchievementClaimService.QuestGroupId, quest.Id, 1, quest.CheckValue, sync);
+                }
+            }
         }
 
         if (!cleared || diffId == 0 || diffId > LevelPassSlots)
         {
+            if (cleared)
+                DatabaseHelper.SaveDatabaseType(player.Data);
+
             Logger.Info(
                 $"Rogue3D {mode} settlement for uid={player.Uid} diffId={diffId} cleared={cleared}: " +
                 "no difficulty clear counter written.");
-            return ValueTask.FromResult<(JsonNode, NtfSyncPlayer?)>((payload, sync.Custom.Count > 0 ? sync : null));
+            return ValueTask.FromResult<(JsonNode, NtfSyncPlayer?)>(
+                (payload, sync.Custom.Count > 0 || sync.CustomStr.Count > 0 || sync.Money.Count > 0 ? sync : null));
         }
 
         var attr = player.Attributes.Add(AttrIds.Rogue3D.Gid, LevelPassStartSid + diffId, 1);

@@ -24,6 +24,7 @@ public class PacketRspLogin : BasePacket
         var proto = new RspLogin
         {
             Timestamp = (uint)Extensions.GetUnixSec(),
+            TimeZone = 8,
             WorldChannel = 1,
             AreaId = 1,
             Data = player.ToPlayerProto(includeSupportCards),

@@ -1,4 +1,5 @@
-﻿using MikuSB.Database.Player;
+using MikuSB.Database;
+using MikuSB.Database.Player;
 using MikuSB.GameServer.Server.CallGS.Handlers.Misc;
 using MikuSB.GameServer.Game.Player;
 using MikuSB.Proto;
@@ -22,6 +23,7 @@ public class RecordConfession : CallGSHandler<RecordConfessionParam>
         var attr = player.Attributes.Set(MainSceneGID, sid, 1);
         var sync = new NtfSyncPlayer();
         player.Attributes.SyncTo(sync, attr);
+        DatabaseHelper.SaveDatabaseType(player.Data);
         return Task.FromResult(CallGSResult.Ok("{}", sync));
     }
 }

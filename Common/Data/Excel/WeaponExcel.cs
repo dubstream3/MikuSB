@@ -10,6 +10,8 @@ public class WeaponExcel : ExcelResource
     public uint Detail { get; set; }
     public uint Particular { get; set; }
     public uint Level { get; set; }
+    [JsonProperty("Close")] public JToken? CloseRaw { get; set; }
+    [JsonIgnore] public bool IsClosed => GameData.IsCloseFlag(CloseRaw);
     [JsonProperty("Color")] public JToken? ColorRaw { get; set; }
     [JsonProperty("InitBreak")] public JToken? InitBreakRaw { get; set; }
     public int Class { get; set; }
@@ -45,6 +47,13 @@ public class WeaponExcel : ExcelResource
     public override void Loaded()
     {
         GameData.WeaponData.Add(GetId(), this);
+        if (IsClosed)
+        {
+            GameData.RegisterBannedTemplate(Genre, Detail, Particular, Level);
+            var award = WeaponPartsAward;
+            if (award.Count >= 4 && award[0] > 0)
+                GameData.RegisterBannedTemplate((uint)award[0], (uint)award[1], (uint)award[2], (uint)award[3]);
+        }
     }
 
     private static int ReadInt(JToken? token)

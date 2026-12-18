@@ -1,4 +1,5 @@
 using MikuSB.Data.Excel;
+using Newtonsoft.Json.Linq;
 
 namespace MikuSB.Data;
 
@@ -330,6 +331,32 @@ public static class GameData
 
     /// <summary>悖论迷宫冒险等级奖励 (dlc/rogue3d/server_05_levelaward_list.json), keyed by ActId -> Level.</summary>
     public static Dictionary<uint, Dictionary<uint, Rogue3DLevelAwardExcel>> Rogue3DLevelAwardsByAct { get; private set; } = [];
+
+    /// <summary>
+    /// Item templates marked Close == 1 (plus WeaponPartsAward of Close == 1 weapons), matching client
+    /// Item.LoadAllItems() -> Item.tbBanItem (Script/Item/Item.lua:1426-1458). Granting any of these
+    /// causes umg_bag.lua:504-506 to show error.ItemClose ("存在未解禁道具，道具数据异常").
+    /// </summary>
+    public static HashSet<ulong> BannedTemplateIds { get; } = [];
+
+    public static bool IsBannedTemplate(ulong templateId) => BannedTemplateIds.Contains(templateId);
+
+    public static void RegisterBannedTemplate(uint genre, uint detail, uint particular, uint level)
+    {
+        BannedTemplateIds.Add(GameResourceTemplateId.FromGdpl(genre, detail, particular, level));
+    }
+
+    public static bool IsCloseFlag(JToken? token)
+    {
+        if (token == null) return false;
+        return token.Type switch
+        {
+            JTokenType.Integer => token.Value<int>() == 1,
+            JTokenType.Float => (int)token.Value<decimal>() == 1,
+            JTokenType.String => int.TryParse(token.Value<string>(), out var v) && v == 1,
+            _ => false
+        };
+    }
 }
 
 public static class GameResourceTemplateId

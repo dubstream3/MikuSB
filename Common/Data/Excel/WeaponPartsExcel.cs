@@ -1,4 +1,5 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace MikuSB.Data.Excel;
 
@@ -9,6 +10,8 @@ public class WeaponPartsExcel : ExcelResource
     public uint Detail { get; set; }
     public uint Particular { get; set; }
     public uint Level { get; set; }
+    [JsonProperty("Close")] public JToken? CloseRaw { get; set; }
+    [JsonIgnore] public bool IsClosed => GameData.IsCloseFlag(CloseRaw);
     public uint Icon { get; set; }
     public int AppearID { get; set; }
     public string I18n { get; set; } = "";
@@ -20,5 +23,7 @@ public class WeaponPartsExcel : ExcelResource
     public override void Loaded()
     {
         GameData.WeaponPartsData.Add(GetId(), this);
+        if (IsClosed)
+            GameData.RegisterBannedTemplate(Genre, Detail, Particular, Level);
     }
 }

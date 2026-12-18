@@ -20,6 +20,7 @@ public class InventoryManager(PlayerInstance player, InventoryData? workingCopy 
         if (weaponData == null) return null;
 
         var templateId = GameResourceTemplateId.FromGdpl((uint)genre,detail,particular,level);
+        if (GameData.IsBannedTemplate(templateId)) return null;
         var weaponInfo = new GameWeaponInfo
         {
             TemplateId = templateId,
@@ -70,6 +71,7 @@ public class InventoryManager(PlayerInstance player, InventoryData? workingCopy 
         var skinData = GameData.CardSkinData.Values.FirstOrDefault(x => x.Genre == (int)genre && x.Detail == detail && x.Particular == particular && x.Level == level);
         if (skinData == null) return null;
         var templateId = GameResourceTemplateId.FromGdpl((uint)genre,detail,particular,level);
+        if (GameData.IsBannedTemplate(templateId)) return null;
         if (InventoryData.Items.Values.Any(x => x.TemplateId == templateId)) return null;
         var skinInfo = new GameSkinInfo
         {
@@ -130,6 +132,7 @@ public class InventoryManager(PlayerInstance player, InventoryData? workingCopy 
         var spCard = GameData.SupportCardData.FirstOrDefault(x => x.Genre == (int)genre && x.Detail == detail && x.Particular == particular && x.Level == level);
         if (spCard == null) return null;
         var templateId = GameResourceTemplateId.FromGdpl((uint)genre, detail, particular, level);
+        if (GameData.IsBannedTemplate(templateId)) return null;
         cardLevel = Math.Clamp(cardLevel, 1, spCard.MaxLevel);
         var info = new GameSupportCardInfo
         {
@@ -243,6 +246,7 @@ public class InventoryManager(PlayerInstance player, InventoryData? workingCopy 
     public async ValueTask<BaseGameItemInfo?> AddSuppliesItem(SuppliesExcel suppliesData, uint count, bool sendPacket = true)
     {
         var templateId = GameResourceTemplateId.FromGdpl(suppliesData.Genre, suppliesData.Detail, suppliesData.Particular, suppliesData.Level);
+        if (GameData.IsBannedTemplate(templateId)) return null;
 
         uint maxCount = GetSuppliesMaxCount(suppliesData);
         uint giveCount = Math.Min(count, maxCount);
@@ -274,6 +278,7 @@ public class InventoryManager(PlayerInstance player, InventoryData? workingCopy 
             return null;
 
         var templateId = GameResourceTemplateId.FromGdpl((uint)genre, detail, particular, level);
+        if (GameData.IsBannedTemplate(templateId)) return null;
         if (!GameData.OtherItemData.TryGetValue(templateId, out var otherItem))
             return null;
 
@@ -328,6 +333,7 @@ public class InventoryManager(PlayerInstance player, InventoryData? workingCopy 
         var profileData = GameData.ProfileData.Values.FirstOrDefault(x => x.Genre == (int)genre && x.Detail == detail && x.Particular == particular && x.Level == level);
         if (profileData == null) return null;
         var templateId = GameResourceTemplateId.FromGdpl((uint)genre, detail, particular, level);
+        if (GameData.IsBannedTemplate(templateId)) return null;
         if (InventoryData.Items.Values.Any(x => x.TemplateId == templateId)) return null;
         var profileInfo = new BaseGameItemInfo
         {
@@ -391,6 +397,7 @@ public class InventoryManager(PlayerInstance player, InventoryData? workingCopy 
         var weaponPartData = GameData.WeaponPartsData.Values.FirstOrDefault(x => x.Genre == (int)genre && x.Detail == detail && x.Particular == particular && x.Level == level);
         if (weaponPartData == null) return null;
         var templateId = GameResourceTemplateId.FromGdpl((uint)genre, detail, particular, level);
+        if (GameData.IsBannedTemplate(templateId)) return null;
         if (InventoryData.Items.Values.Any(x => x.TemplateId == templateId)) return null;
         var weaponPartInfo = new BaseGameItemInfo
         {
@@ -412,6 +419,7 @@ public class InventoryManager(PlayerInstance player, InventoryData? workingCopy 
         var houseFurnitureData = GameData.DormGiftData.Values.FirstOrDefault(x => x.Genre == (int)genre && x.Detail == detail && x.Particular == particular && x.Level == level);
         if (houseFurnitureData == null) return null;
         var templateId = GameResourceTemplateId.FromGdpl((uint)genre, detail, particular, level);
+        if (GameData.IsBannedTemplate(templateId)) return null;
         if (InventoryData.Items.Values.Any(x => x.TemplateId == templateId)) return null;
         var furnitureInfo = new BaseGameItemInfo
         {
@@ -425,5 +433,57 @@ public class InventoryManager(PlayerInstance player, InventoryData? workingCopy 
         if (sendPacket) await Player.SendPacket(new PacketNtfCallScript([furnitureInfo]));
 
         return furnitureInfo;
+    }
+
+    /// <summary>
+    /// Removes Close == 1 (client Item.tbBanItem) entries and zero-count stale rows from persisted
+    /// inventories so umg_bag.lua:504-506 never raises error.ItemClose ("存在未解禁道具，道具数据异常").
+    /// </summary>
+    public int PurgeBannedAndEmptyItems()
+    {
+        var equippedWeapons = Player.CharacterManager.CharacterData.Characters
+            .Select(c => c.WeaponUniqueId)
+            .Where(uid => uid != 0)
+            .ToHashSet();
+        var equippedSupports = Player.CharacterManager.CharacterData.Characters
+            .SelectMany(c => c.SupportSlots.Values)
+            .Where(uid => uid != 0)
+            .ToHashSet();
+
+        var removed = 0;
+
+        foreach (var uid in InventoryData.Items
+            .Where(kv => kv.Value.ItemCount == 0 || GameData.IsBannedTemplate(kv.Value.TemplateId))
+            .Select(kv => kv.Key)
+            .ToArray())
+        {
+            if (InventoryData.Items.Remove(uid)) removed++;
+        }
+
+        foreach (var uid in InventoryData.Weapons
+            .Where(kv => !equippedWeapons.Contains(kv.Key) && GameData.IsBannedTemplate(kv.Value.TemplateId))
+            .Select(kv => kv.Key)
+            .ToArray())
+        {
+            if (InventoryData.Weapons.Remove(uid)) removed++;
+        }
+
+        foreach (var uid in InventoryData.SupportCards
+            .Where(kv => !equippedSupports.Contains(kv.Key) && GameData.IsBannedTemplate(kv.Value.TemplateId))
+            .Select(kv => kv.Key)
+            .ToArray())
+        {
+            if (InventoryData.SupportCards.Remove(uid)) removed++;
+        }
+
+        foreach (var uid in InventoryData.Skins
+            .Where(kv => GameData.IsBannedTemplate(kv.Value.TemplateId))
+            .Select(kv => kv.Key)
+            .ToArray())
+        {
+            if (InventoryData.Skins.Remove(uid)) removed++;
+        }
+
+        return removed;
     }
 }

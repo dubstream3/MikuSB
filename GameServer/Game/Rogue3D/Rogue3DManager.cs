@@ -44,6 +44,7 @@ public sealed class Rogue3DManager(PlayerInstance player) : BasePlayerManager(pl
 
         SetAttr(CurDiffSid, diffId, sync);
         SetAttr(GameplayIdSid, config.GameplayGroup[0], sync);
+        DatabaseHelper.SaveDatabaseType(Player.Data);
         return true;
     }
 
@@ -57,6 +58,7 @@ public sealed class Rogue3DManager(PlayerInstance player) : BasePlayerManager(pl
 
         SetAttr(SeasonGameplayIdSid, config.GameplayGroup[0], sync);
         SetAttr(SeasonEnterFlagSid, 1, sync);
+        DatabaseHelper.SaveDatabaseType(Player.Data);
         return true;
     }
 
@@ -78,6 +80,8 @@ public sealed class Rogue3DManager(PlayerInstance player) : BasePlayerManager(pl
         SetAttr(SeasonGameplayIdSid, 0, sync);
         SetAttr(SeasonEnterFlagSid, 0, sync);
         SetAttr(1010, 0, sync);
+        var clearedStr = Player.Attributes.SetString(AttrIds.Rogue3D.StringGroupId, AttrIds.Rogue3D.StringSeasonTaskSid, "");
+        Player.Attributes.SyncTo(sync, clearedStr);
         DatabaseHelper.SaveDatabaseType(Player.Data);
         return sync;
     }
@@ -91,6 +95,8 @@ public sealed class Rogue3DManager(PlayerInstance player) : BasePlayerManager(pl
         SetAttr(GameplayIdSid, 0, sync);
         SetAttr(8, 0, sync);
         SetAttr(10, 0, sync);
+        var clearedStr = Player.Attributes.SetString(AttrIds.Rogue3D.StringGroupId, AttrIds.Rogue3D.StringTaskSid, "");
+        Player.Attributes.SyncTo(sync, clearedStr);
         DatabaseHelper.SaveDatabaseType(Player.Data);
         return sync;
     }

@@ -3,6 +3,7 @@ using MikuSB.Data.Excel;
 using MikuSB.Database;
 using MikuSB.Database.Inventory;
 using MikuSB.Enums.Item;
+using MikuSB.GameServer.Game.Support;
 using MikuSB.Proto;
 using Newtonsoft.Json.Linq;
 using System.Text.Json;
@@ -23,39 +24,75 @@ public class Item_Recycle : CallGSHandler<ItemRecycleParam>
         }
 
         var config = RecycleConfig.Load();
+        var occupiedSupports = SupportMaterialValidator.CollectOccupiedSupportCardUids(player);
+        var occupiedWeapons = SupportMaterialValidator.CollectOccupiedWeaponUids(player);
+        var seenUids = new HashSet<uint>();
 
         var itemsToRecycle = new List<(BaseGameItemInfo Item, int RecycleId)>();
-        foreach (var uniqueId in req.TbItems)
+        var plannedRewards = new List<IReadOnlyList<uint>>();
+
+        // Pass 1: validate the entire batch (deduplication, lock/equip/preset/time-limit/cultivated rules)
+        // and precompute rewards + bag capacity before mutating anything.
+        foreach (var rawId in req.TbItems)
         {
-            BaseGameItemInfo? item = player.InventoryManager.GetWeaponItem((uint)uniqueId)
-                ?? (BaseGameItemInfo?)player.InventoryManager.GetSupportCardItem((uint)uniqueId);
+            if (rawId <= 0)
+                return CallGSResult.Error("error.BadParam");
+
+            var uniqueId = (uint)rawId;
+            if (!seenUids.Add(uniqueId))
+                return CallGSResult.Error("error.BadParam");
+
+            BaseGameItemInfo? item = player.InventoryManager.GetWeaponItem(uniqueId)
+                ?? (BaseGameItemInfo?)player.InventoryManager.GetSupportCardItem(uniqueId);
 
             if (item == null)
-            {
                 return CallGSResult.Error("error.Recycle.ItemNotExists");
+
+            if (item is GameSupportCardInfo supportCard)
+            {
+                if (!SupportMaterialValidator.CanConsumeSupportCard(supportCard, occupiedSupports, isRecycle: true))
+                    return CallGSResult.Error("error.Recycle.ItemCanNotRecycle");
+            }
+            else if (item is GameWeaponInfo weapon)
+            {
+                if (SupportMaterialValidator.IsLocked(weapon) ||
+                    SupportMaterialValidator.IsTimeLimited(weapon) ||
+                    occupiedWeapons.Contains(weapon.UniqueId))
+                {
+                    return CallGSResult.Error("error.Recycle.ItemCanNotRecycle");
+                }
             }
 
             var recycleId = GetRecycleId(item);
             if (recycleId <= 0 || !config.HasConfig(recycleId))
-            {
                 return CallGSResult.Error("error.Recycle.ItemCanNotRecycle");
-            }
 
             itemsToRecycle.Add((item, recycleId));
+            plannedRewards.AddRange(config.CalcRewards(item, recycleId));
         }
+
+        // Pre-check bag stack capacity for distinct new supply templates
+        var inv = player.InventoryManager.InventoryData;
+        var existingTemplates = inv.Items.Values.Select(x => x.TemplateId).ToHashSet();
+        var newTemplates = plannedRewards
+            .Where(r => r.Count >= 5 && r[0] == (uint)ItemTypeEnum.TYPE_SUPPLIES)
+            .Select(r => GameResourceTemplateId.FromGdpl(r[0], r[1], r[2], r[3]))
+            .Where(tid => !existingTemplates.Contains(tid))
+            .Distinct()
+            .Count();
+        if (inv.Items.Count + newTemplates > 5000)
+            return CallGSResult.Error("tip.BagFull");
 
         var sync = new NtfSyncPlayer();
 
-        foreach (var (item, recycleId) in itemsToRecycle)
-        {
-            var rewards = config.CalcRewards(item, recycleId);
-            foreach (var reward in rewards)
-                await GrantRewardAsync(player, sync, reward);
+        if (plannedRewards.Count > 0)
+            await player.RewardManager.GrantConfiguredRewardsAsync(plannedRewards, sync);
 
-            RemoveItem(player.InventoryManager.InventoryData, item, sync);
-        }
+        foreach (var (item, _) in itemsToRecycle)
+            RemoveItem(inv, item, sync);
 
-        DatabaseHelper.SaveDatabaseType(player.InventoryManager.InventoryData);
+        DatabaseHelper.SaveDatabaseType(player.Data);
+        DatabaseHelper.SaveDatabaseType(inv);
 
         return CallGSResult.Ok("{}", sync);
     }

@@ -295,17 +295,14 @@
           "^Patch_Xpand_AntiAmend_(Basic|House|Login|Plot|Riki|Scene|2D|Model)-.*_P\\.pak$"
         ],
         "exclude_file_patterns": [
-          "ZDorm"
+          "ZDorm",
+          "^Patch_Xpand_AntiAmend_(?!(Basic|House|Login|Plot|Riki|Scene|2D|Model)-).*\\.pak$"
         ],
         "content_any_patterns": [
           "^Game/Content/Script/Resource/ResourceAmend\\.lua$",
-          "^Game/Content/Spine/Hero/Girl\\d+",
-          "^Game/Content/Characters/Girl/girl\\d+.*_d\\.(uasset|uexp|ubulk)$",
           "^Game/Content/Blueprints/House/Character/HouseCharacterTemplate\\.",
           "^Game/Content/Plot/CgPlot/Login_Plots/",
-          "^Game/Content/Blueprints/Plot/Plots/",
-          "^Game/Content/Settings/riki/Riki\\.txt$",
-          "^Game/Content/Blueprints/Character/InteractionShow/"
+          "^Game/Content/Settings/riki/Riki\\.txt$"
         ],
         "content_exclude_patterns": [
           "^Game/Content/Characters/Girl/girl\\d+_01[a-z]?/girl\\d+_01[a-z]?_body01_skm\\.",

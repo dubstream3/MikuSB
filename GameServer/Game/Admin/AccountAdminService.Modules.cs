@@ -61,8 +61,18 @@ public static partial class AccountAdminService
             ? player.Data.Attrs.Where(attr => attr.Gid == AttrIds.Riki.TaskGroupId).Select(attr => (attr.Sid, attr.Val)).ToArray()
             : [];
 
-        if (modules.TryGetValue("levels", out var levels) && levels.Mode != "keep") ChangeLevels(player, levels);
         if (modules.TryGetValue("guides", out var guides) && guides.Mode != "keep") ChangeGuides(player, guides);
+        else if (player.Attributes.GetValue(4, 0) < 3 &&
+                 (characters is { Mode: "full" } ||
+                  inventory != null && InventoryParts.Any(part => PartMode(inventory, part) == "full") ||
+                  modules.TryGetValue("levels", out var lvCheck) && lvCheck.Mode == "full"))
+        {
+            // Granting full sandbox items/characters/levels to a brand-new account should skip
+            // the forced new-prologue combat loop (Guide.lua:1194 checks attr(4,0) < 3).
+            foreach (var (gid, sid, value) in PlayerInstance.BuildGuideBootstrapAttrs())
+                player.Attributes.Set(gid, sid, gid == 4 && sid == 0 ? 5u : value);
+        }
+        if (modules.TryGetValue("levels", out var levels) && levels.Mode != "keep") ChangeLevels(player, levels);
         if (modules.TryGetValue("player_level", out var profile) && profile.Mode != "keep")
         {
             player.Data.Level = profile.Mode == "zero" ? 1u : 100u;
@@ -253,7 +263,7 @@ public static partial class AccountAdminService
             await player.InventoryManager.AddArItem((ItemTypeEnum)row.Genre, row.Detail, row.Particular, row.Level, false);
         foreach (var row in GameData.ManifestationData.Values)
             await player.InventoryManager.AddManifestationItem((ItemTypeEnum)row.Genre, row.Detail, row.Particular, row.Level, false);
-        player.QuestManager.SeedAllLevelStates();
+        player.QuestManager.SeedAllLevelStates(includeNewPrologue: false);
         player.ApplyInitialSandboxAttrs();
         player.BuildPlayerAttr();
         player.Attributes.Set(4, 0, 0);

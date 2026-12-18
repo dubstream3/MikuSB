@@ -53,12 +53,12 @@ public class ShopLogic_ConvertGirlPieces : CallGSHandler
     // supplies.pieces001 .. pieces050).
     private const uint PieceDetail = 4;
 
-    // Target of the conversion: 5-19-1-<Particular>, Particular 1 for 4★ pieces and 2 for 5★ ones
-    // (item/pieces_convert.txt, item/templates/suplies.txt:111-112 supplies.cut1/cut2).
+    // Target of the conversion: 5-19-1-<Level>, Level 1 for 4★ pieces (supplies.cut1) and Level 2
+    // for 5★ pieces (supplies.cut2) (item/pieces_convert.txt, item/templates/suplies.txt:111-112).
     private const uint CutDetail = 19;
-    private const uint CutLevel = 1;
-    private const uint CutParticularLow = 1;
-    private const uint CutParticularHigh = 2;
+    private const uint CutParticular = 1;
+    private const uint CutLevelLow = 1;
+    private const uint CutLevelHigh = 2;
 
     // The whole conversion rate: one piece -> 10 shards, the 5th number of the tbItem rows in
     // item/pieces_convert.txt. Change it here and the preview and the payout stay in step only if
@@ -117,9 +117,9 @@ public class ShopLogic_ConvertGirlPieces : CallGSHandler
 
             // The window only ever offers a card's own piece (uw_shop_pieceexchange.lua:71 derives
             // sGirlGDPL from the same card object it took the piece from, and column "Pieces" of
-            // item/templates/card.txt is {{5,4,<card Detail>,<card Particular>,n}} for all 54 shipped
-            // cards), so a pair that disagrees was hand written.
-            if (pieceGdpl[1] != girlGdpl[1] || pieceGdpl[2] != girlGdpl[2])
+            // item/templates/card.txt is {{5,4,<card Detail>,<card Particular>,n}} for all shipped
+            // cards), so pieceGdpl[2]/[3] must match girlGdpl[1]/[2].
+            if (pieceGdpl[2] != girlGdpl[1] || pieceGdpl[3] != girlGdpl[2])
                 return Reject(player, $"piece {Describe(pieceGdpl)} does not belong to card {Describe(girlGdpl)}");
 
             var count = pieceGdpl[4];
@@ -133,28 +133,28 @@ public class ShopLogic_ConvertGirlPieces : CallGSHandler
 
             // The colour decides the payout (item/pieces_convert.txt). Reading it from the piece's own
             // row means a piece added by a later client version is priced without touching this file.
-            var cutParticular = piece.Color switch
+            var cutLevel = piece.Color switch
             {
-                >= 3 and <= 4 => CutParticularLow,
-                5 => CutParticularHigh,
+                >= 3 and <= 4 => CutLevelLow,
+                5 => CutLevelHigh,
                 _ => 0u
             };
 
-            if (cutParticular == 0)
+            if (cutLevel == 0)
                 return Reject(player, $"piece {Describe(pieceGdpl)} has unconvertible color {piece.Color}");
 
             // Refuse before charging when the target supply has no template: RewardManager would skip
             // the row silently and the pieces would be gone for nothing.
-            if (!GameData.SuppliesData.ContainsKey(GameResourceTemplateId.FromGdpl(SuppliesGenre, CutDetail, cutParticular, CutLevel)))
-                return Reject(player, $"converted supply {SuppliesGenre}-{CutDetail}-{cutParticular}-{CutLevel} has no template");
+            if (!GameData.SuppliesData.ContainsKey(GameResourceTemplateId.FromGdpl(SuppliesGenre, CutDetail, CutParticular, cutLevel)))
+                return Reject(player, $"converted supply {SuppliesGenre}-{CutDetail}-{CutParticular}-{cutLevel} has no template");
 
             requests.Add(new PieceRequest(pieceGdpl, count));
             wantedPieces[pieceTemplate] = wantedPieces.GetValueOrDefault(pieceTemplate) + count;
 
-            if (!awardTotals.ContainsKey(cutParticular))
-                awardOrder.Add(cutParticular);
+            if (!awardTotals.ContainsKey(cutLevel))
+                awardOrder.Add(cutLevel);
 
-            awardTotals[cutParticular] = awardTotals.GetValueOrDefault(cutParticular) + count * CutPerPiece;
+            awardTotals[cutLevel] = awardTotals.GetValueOrDefault(cutLevel) + count * CutPerPiece;
         }
 
         // Pass 2: the whole basket has to be affordable before the first stack is charged. Totalling
@@ -193,8 +193,8 @@ public class ShopLogic_ConvertGirlPieces : CallGSHandler
         await player.SendPacket(new PacketNtfCallScript(wallets));
 
         var rewardRows = new List<uint[]>(awardOrder.Count);
-        foreach (var cutParticular in awardOrder)
-            rewardRows.Add([SuppliesGenre, CutDetail, cutParticular, CutLevel, awardTotals[cutParticular]]);
+        foreach (var cutLevel in awardOrder)
+            rewardRows.Add([SuppliesGenre, CutDetail, CutParticular, cutLevel, awardTotals[cutLevel]]);
 
         var sync = new NtfSyncPlayer();
         var award = await player.RewardManager.GrantConfiguredRewardsAsync(rewardRows, sync);

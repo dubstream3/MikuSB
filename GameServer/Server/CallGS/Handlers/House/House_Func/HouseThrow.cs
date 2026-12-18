@@ -79,6 +79,12 @@ internal static class ThrowAttr
             level++;
         }
 
+        if (level >= maxLevel)
+        {
+            level = maxLevel;
+            exp = 0;
+        }
+
         if (level != startLevel)
             await HouseAttr.SetAsync(connection, Sid(CurLevelOffset), level, sync);
         await HouseAttr.SetAsync(connection, Sid(CurExpOffset), exp, sync);
@@ -112,6 +118,7 @@ public class ThrowGameTutorialFinish : IHouseFuncHandler
         var index = Math.Max(0, HouseJson.NumField(root, "Index"));
         var sync = new NtfSyncPlayer();
         await HouseAttr.SetAsync(context.Connection, ThrowAttr.Sid(ThrowAttr.TutorialOffset) + (uint)index, 1, sync);
+        DatabaseHelper.SaveDatabaseType(context.Connection.Player!.Data);
 
         // Client sends 'ThrowGameTutorialFinish' (HouseThrowSeverMessage.lua:52-71) but the dispatcher key
         // is 'ThrowTutorialFinish' (HouseMessageHandle.lua:557); the callback ThrowTutorialFinishRsp
@@ -139,15 +146,28 @@ public class ThrowGameEnter : IHouseFuncHandler
 [HouseFunc("ThrowGameSettlement")]
 public class ThrowGameSettlement : IHouseFuncHandler
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> LastSettledSeedByUid = new();
+
     public async Task<CallGSResult> Handle(CallGSContext context, string param)
     {
         var root = HouseJson.ParseObject(param);
         if (root == null) return CallGSResult.NoResponse();
 
         var player = context.Connection.Player!;
+        var seed = HouseJson.NumField(root, "nSeed");
+        if (seed > 0 && LastSettledSeedByUid.TryGetValue(player.Uid, out var lastSeed) && lastSeed == seed)
+        {
+            var dupRsp = HouseJson.EchoReply(root, "ThrowGameSettlement");
+            dupRsp["nAddExp"] = 0;
+            return CallGSResult.Ok(HouseRequestScript.Success(dupRsp));
+        }
+
         var modeType = HouseJson.NumField(root, "nModeType");
         var score = Math.Max(0, HouseJson.NumField(root, "nScore"));
         var sync = new NtfSyncPlayer();
+        var newlyUnlockedDrinks = 0u;
+        var madeDrinks = 0;
+        var unlockedDrinkIds = new HashSet<int>();
 
         if (root["tbUnlockDrink"] is JsonObject unlockDrink && unlockDrink["nDrinkIDs"] is JsonArray drinks)
         {
@@ -155,10 +175,21 @@ public class ThrowGameSettlement : IHouseFuncHandler
             {
                 var drinkId = HouseJson.ToInt(drinkNode);
                 if (drinkId <= 0) continue;
+                madeDrinks++;
+                unlockedDrinkIds.Add(drinkId);
                 var sid = ThrowAttr.Sid(ThrowAttr.UnlockDrinkStartOffset) + (uint)drinkId;
                 var prev = HouseAttr.Read(player, sid);
+                if (prev == 0)
+                    newlyUnlockedDrinks++;
                 await HouseAttr.SetAsync(context.Connection, sid, prev + 1, sync);
             }
+        }
+
+        if (newlyUnlockedDrinks > 0)
+        {
+            var rikiNumSid = ThrowAttr.Sid(1u);
+            var prevNum = HouseAttr.Read(player, rikiNumSid);
+            await HouseAttr.SetAsync(context.Connection, rikiNumSid, prevNum + newlyUnlockedDrinks, sync);
         }
 
         if (modeType == ThrowAttr.ModeChallenge && score > 0)
@@ -169,13 +200,40 @@ public class ThrowGameSettlement : IHouseFuncHandler
                 await HouseAttr.SetAsync(context.Connection, sid, (uint)score, sync);
         }
 
-        // Client: HouseThrowSeverMessage:ThrowGameSettlementRsp (:275-292) reads nAddExp as the experience
-        // of this game and shows it in the settlement UI (HouseThrowMgr.CurGameExp ->
-        // umg_throw_settlement.lua:34). The same amount is what advances the level line.
-        await ThrowAttr.AddExpAsync(context.Connection, player, (uint)score, sync);
+        // Compute experience from ThrowExp.json (DefExp=50 for normal / 250 for challenge + MakeExp=100 per drink).
+        uint defExp = modeType == ThrowAttr.ModeChallenge ? 250u : 50u;
+        uint addExp = defExp + (uint)(madeDrinks * 100);
+        if (addExp == 0 && score > 0)
+            addExp = (uint)score;
+
+        await ThrowAttr.AddExpAsync(context.Connection, player, addExp, sync);
+
+        // Advance ThrowAchiev quests in activity_quest (Type 352 = unlock drink {id}, Type 353 = challenge score).
+        foreach (var quest in GameData.ActivityQuestData.Values)
+        {
+            if (quest.Type == 352 && unlockedDrinkIds.Count > 0)
+            {
+                var rawParam = (quest.Param?.ToString() ?? "").Trim().Trim('{', '}', '[', ']', '"');
+                if (int.TryParse(rawParam, out var reqDrinkId) && unlockedDrinkIds.Contains(reqDrinkId))
+                {
+                    AchievementClaimService.Complete(
+                        player, AchievementClaimService.QuestGroupId, quest.Id, quest.CheckValue, sync);
+                }
+            }
+            else if (quest.Type == 353 && modeType == ThrowAttr.ModeChallenge && score > 0)
+            {
+                AchievementClaimService.SetMaxProgress(
+                    player, AchievementClaimService.QuestGroupId, quest.Id, (uint)score, quest.CheckValue, sync);
+            }
+        }
+
+        if (seed > 0)
+            LastSettledSeedByUid[player.Uid] = seed;
+
+        DatabaseHelper.SaveDatabaseType(player.Data);
 
         var rsp = HouseJson.EchoReply(root, "ThrowGameSettlement");
-        rsp["nAddExp"] = score;
+        rsp["nAddExp"] = (int)addExp;
         return CallGSResult.Ok(HouseRequestScript.Success(rsp), sync);
     }
 }

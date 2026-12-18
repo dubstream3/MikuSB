@@ -89,10 +89,6 @@ public class BoxExcel : ExcelResource
         var row = ParseGdpln(Gdpln);
         if (row == null)
         {
-            // 20 of the shipped rows carry no GDPLN at all: index 841 (4 rows), 868 (4) and
-            // 899-902 (3 each) are Fix boxes with nothing to grant. Skipping them keeps a single
-            // malformed row from breaking the whole box; the handler answers error.BadParam for
-            // those six indexes instead of consuming the item.
             Log.Warn($"Skipping box {Index} ({ObtainType}): GDPLN is missing or not a usable row.");
             return;
         }
@@ -131,16 +127,17 @@ public class BoxExcel : ExcelResource
             token = JToken.ReadFrom(reader);
         }
 
-        if (token is not JArray array || array.Count < 5)
+        if (token is not JArray array || array.Count < 4)
             return null;
 
         var row = new uint[5];
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 4; i++)
             row[i] = ReadUInt(array[i]);
+        // Custom logistics / equipment Fix boxes (e.g. box 899-902) ship 4-element [G,D,P,L] rows
+        // with an implicit quantity of 1.
+        row[4] = array.Count >= 5 ? ReadUInt(array[4]) : 1u;
 
-        // GDPLN[5] is the award count and the client multiplies it by the opened count
-        // (umg_common_itemselect.lua:216), so a row without a count is not grantable.
-        return row[4] == 0 ? null : row;
+        return row[0] == 0 || row[4] == 0 ? null : row;
     }
 
     private static uint ReadUInt(JToken? token, uint fallback = 0)

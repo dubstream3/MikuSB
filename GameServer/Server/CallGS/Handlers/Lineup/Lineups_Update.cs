@@ -24,7 +24,9 @@ public class Lineups_Update : CallGSHandler<List<LineupUpdateBatchParam>>
                 lineup.Index,
                 lineup.Member1,
                 lineup.Member2,
-                lineup.Member3);
+                lineup.Member3,
+                sendPacket: true,
+                name: lineup.Name);
         }
 
         DatabaseHelper.SaveDatabaseType(context.Connection.Player!.LineupManager.LineupData);

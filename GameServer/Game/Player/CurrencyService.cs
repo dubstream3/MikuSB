@@ -1,4 +1,4 @@
-﻿using MikuSB.Database;
+using MikuSB.Database;
 using MikuSB.Database.Player;
 using MikuSB.Data;
 using MikuSB.GameServer.Game.Player;
@@ -237,6 +237,8 @@ public static class CurrencyService
             return false;
 
         wallet.ItemCount -= count;
+        if (wallet.ItemCount == 0)
+            player.InventoryManager.InventoryData.Items.Remove(wallet.UniqueId);
         return true;
     }
 
