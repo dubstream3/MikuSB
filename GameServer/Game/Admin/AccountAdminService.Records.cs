@@ -41,8 +41,7 @@ public static partial class AccountAdminService
                 items = characters.Select(row => CharacterRow(player, row, request.Lang)).ToArray(),
                 lineups = player.LineupManager.LineupData.LineupInfo.Values.OrderBy(row => row.Index).ToArray()
             },
-            "get_inventory" => Page(InventoryTab(inventory, request.Key ?? "items").OrderBy(item => item.UniqueId)
-                .Where(item => ItemMatches(item, request.Query, request.Lang)).Select(item => InventoryRow(item, request.Lang)), request),
+            "get_inventory" => GetInventoryPage(inventory, request),
             "get_progress" => Page(Progress(player, request.Key ?? "chapter", request.Query, request.Lang), request),
             "get_currencies" => new { items = GetCurrencies(player, request.Lang) },
             "get_attrs" => new
@@ -99,17 +98,49 @@ public static partial class AccountAdminService
         string.IsNullOrWhiteSpace(query) || item.UniqueId.ToString().Contains(query.Trim()) ||
         (ItemNameCatalog.Find(item.TemplateId, lang)?.Matches(query.Trim()) ?? item.TemplateId.ToString().Contains(query.Trim()));
 
+    private static object GetInventoryPage(InventoryData inventory, AccountAdminRequest request)
+    {
+        var tab = request.Key ?? "items";
+        var rows = InventoryTab(inventory, tab).OrderBy(item => item.UniqueId)
+            .Where(item => ItemMatches(item, request.Query, request.Lang))
+            .Select(item => InventoryRow(item, request.Lang))
+            .ToList();
+        var size = Math.Clamp(request.Size, 1, 200);
+        var page = Math.Clamp(request.Page, 1, Math.Max(1, (rows.Count + size - 1) / size));
+        var paged = rows.Skip((page - 1) * size).Take(size).ToArray();
+        if (tab == "supports")
+        {
+            return new
+            {
+                total = rows.Count,
+                page,
+                size,
+                items = paged,
+                affix_catalog = ItemNameCatalog.SupportAffixes(request.Lang)
+            };
+        }
+        return new { total = rows.Count, page, size, items = paged };
+    }
+
     private static object InventoryRow(BaseGameItemInfo item, string? lang)
     {
         var template = ItemNameCatalog.Find(item.TemplateId, lang);
         var gear = item as GrowableItemInfo;
+        object[]? affixes = item is GameSupportCardInfo support
+            ? Enumerable.Range(1, Support.SupportAffixStateService.ActiveThirdAffixSlot).Select(slot =>
+            {
+                var (id, tier) = Support.SupportAffixStateService.GetAffix(support, slot);
+                return (object)new { slot, id, tier };
+            }).ToArray()
+            : null;
         return new
         {
             item.UniqueId, template_id = item.TemplateId.ToString(), name = template?.Name ?? item.TemplateId.ToString(),
             category = template?.Category, gdpl = template?.Gdpl, color = template?.Color ?? 0,
             count = item.ItemCount, level = gear?.Level ?? item.Level, exp = gear?.Exp ?? item.Exp,
             @break = gear?.Break, evolue = gear?.Evolue, locked = item.Flag.HasFlag(ItemFlagEnum.FLAG_LOCK),
-            equip_avatar_id = gear?.EquipAvatarId
+            equip_avatar_id = gear?.EquipAvatarId,
+            affixes
         };
     }
 
@@ -309,12 +340,35 @@ public static partial class AccountAdminService
             gear.Break = Bounded(body, "break", 1, 7) ?? gear.Break;
             gear.Evolue = Bounded(body, "evolue", 0, 5) ?? gear.Evolue;
         }
-        else if (item is GameSupportCardInfo && ItemNameCatalog.Find(item.TemplateId) is { } template)
+        else if (item is GameSupportCardInfo supportCard)
         {
-            var maxLevel = GameData.SupportCardData.FirstOrDefault(row => row.Detail == template.Detail &&
-                row.Particular == template.Particular && row.Level == template.Level)?.MaxLevel ?? 15;
-            item.Level = Bounded(body, "level", 1, maxLevel) ?? item.Level;
-            item.Exp = UInt(body, "exp") ?? item.Exp;
+            if (ItemNameCatalog.Find(item.TemplateId) is { } template)
+            {
+                var maxLevel = GameData.SupportCardData.FirstOrDefault(row => row.Detail == template.Detail &&
+                    row.Particular == template.Particular && row.Level == template.Level)?.MaxLevel ?? 15;
+                item.Level = Bounded(body, "level", 1, maxLevel) ?? item.Level;
+                item.Exp = UInt(body, "exp") ?? item.Exp;
+            }
+
+            for (var slot = 1; slot <= Support.SupportAffixStateService.ActiveThirdAffixSlot; slot++)
+            {
+                var idField = Field(body, $"affix{slot}_id");
+                if (idField.ValueKind == JsonValueKind.Undefined)
+                    continue;
+
+                var affixId = UInt(body, $"affix{slot}_id") ?? 0u;
+                if (affixId == 0)
+                {
+                    Support.SupportAffixStateService.ClearAffix(supportCard, slot);
+                    continue;
+                }
+
+                if (!GameData.SupportAffixData.TryGetValue((int)affixId, out var affixExcel) || affixExcel.TierCount <= 0)
+                    continue;
+
+                var tier = Bounded(body, $"affix{slot}_tier", 1, (uint)affixExcel.TierCount) ?? (uint)affixExcel.TierCount;
+                Support.SupportAffixStateService.SetAffix(supportCard, slot, affixId, tier);
+            }
         }
         if (Field(body, "locked").ValueKind != JsonValueKind.Undefined)
         {

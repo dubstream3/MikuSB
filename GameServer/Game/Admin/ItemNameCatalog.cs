@@ -175,14 +175,44 @@ internal static class ItemNameCatalog
         {
             var id = GameResourceTemplateId.FromGdpl(genre, detail, particular, level);
             var name = Text(key, locale) ?? (string.IsNullOrWhiteSpace(key) ? $"{genre}/{detail}/{particular}/{level}" : key);
-            var subtitle = category == "character" ? Text(key + "_suits", locale) : null;
+            var subtitle = category == "character"
+                ? Text(key + "_title", locale) ?? Text(key + "_suits", locale)
+                : null;
             var aliases = locale == "zh_CN"
                 ? Text(key, "en_US") ?? ""
-                : string.Join(' ', new[] { Text(key, "zh_CN"), category == "character" ? Text(key + "_suits", "zh_CN") : null }
+                : string.Join(' ', new[]
+                    {
+                        Text(key, "zh_CN"),
+                        category == "character" ? Text(key + "_title", "zh_CN") : null,
+                        category == "character" ? Text(key + "_suits", "zh_CN") : null
+                    }
                     .Where(x => !string.IsNullOrWhiteSpace(x)));
             items.TryAdd(id, new CatalogEntry(category, id.ToString(), genre, detail, particular, level, name,
                 subtitle == name ? "" : subtitle ?? "", color, aliases));
         }
+    }
+
+    public static IReadOnlyList<object> SupportAffixes(string? lang = null)
+    {
+        var locale = NormalizeLang(lang);
+        return GameData.SupportAffixData.Values
+            .OrderBy(row => row.Id)
+            .Where(row => row.TierValues.Count > 0)
+            .Select(row =>
+            {
+                var localized = !string.IsNullOrWhiteSpace(row.Sift)
+                    ? Text("ui." + row.Sift, locale)
+                    : null;
+                var name = localized ?? row.AttributeKey;
+                return (object)new
+                {
+                    id = row.Id,
+                    name,
+                    attr = row.AttributeKey,
+                    tiers = row.TierValues
+                };
+            })
+            .ToArray();
     }
 
     private static string? Text(string? key, string locale)

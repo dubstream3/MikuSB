@@ -31,7 +31,9 @@ const ACCOUNT_TEXT = {
   preserveIds: ['保留的货币 ID，以逗号分隔', 'Currency IDs to keep, comma-separated'], force: ['强制下线并继续', 'Disconnect player and continue'],
   confirm: ['确认', 'Confirm'], cancel: ['取消', 'Cancel'], done: ['已保存', 'Saved'],
   deleteItem: ['删除物品？关联装备槽会自动解除或换为默认装备。', 'Delete this item? Its equipment slots will be cleared or repaired with default gear.'],
-  deleteCharacter: ['删除角色及其编队引用？', 'Delete this character and remove it from lineups?']
+  deleteCharacter: ['删除角色及其编队引用？', 'Delete this character and remove it from lineups?'],
+  affix1: ['词条 1', 'Affix 1'], affix2: ['词条 2', 'Affix 2'], affix3: ['词条 3', 'Affix 3'],
+  none: ['无', 'None'], weaponPrefix: ['武器', 'Weapon'], skinPrefix: ['皮肤', 'Skin'], supportPrefix: ['后勤', 'Logistics']
 };
 
 function accountText(key) {
@@ -210,7 +212,11 @@ async function renderAccountWorkbench(uid, tab) {
     const names = new Map(data.items.map(row => [row.guid, row.name]));
     content.innerHTML = catalogForm('addCharacter') + table(['name', 'GDPL', 'characters'], data.items.map(row =>
       `<tr><td>${esc(row.name)}<div class="muted">${esc(row.sub_title || '')}</div></td><td>${esc(row.gdpl || row.template_id)}</td>
-        <td><span class="muted">${[row.weapon_name, row.skin_name, ...row.supports.map(item => item.name)].filter(Boolean).map(esc).join(' · ')}</span>
+        <td><span class="muted">${[
+          row.weapon_name ? `${accountText('weaponPrefix')}: ${row.weapon_name}` : '',
+          row.skin_name ? `${accountText('skinPrefix')}: ${row.skin_name}` : '',
+          row.supports.some(item => item.name) ? `${accountText('supportPrefix')}: ${row.supports.map(item => item.name).filter(Boolean).join(' / ')}` : ''
+        ].filter(Boolean).map(esc).join(' · ')}</span>
         <form class="account-edit" data-character="${row.guid}">${fields.map(key => namedNumber(key, row[{ proLevel: 'pro_level', skinId: 'skin_id', weaponUniqueId: 'weapon_unique_id' }[key] || key])).join('')}
         <button>${text('save')}</button>${button('remove', 'class="danger ghost" data-delete-character="' + row.guid + '"' + (data.items.length <= 1 ? ' disabled' : ''))}</form></td></tr>`).join('')) +
       table(['characters', 'name'], data.lineups.map(row => `<tr><td>${esc(row.name)}</td><td>${[row.member1, row.member2, row.member3].map(id => names.get(id)).filter(Boolean).map(esc).join(' · ')}</td></tr>`).join(''));
@@ -244,13 +250,48 @@ async function renderAccountWorkbench(uid, tab) {
       if (current !== revision || location.hash !== hash) return;
       content.querySelectorAll('[data-filter]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.filter === selected)));
       if (isInventory) {
+        const affixCatalog = Array.isArray(data.affix_catalog) ? data.affix_catalog : [];
+        const affixById = new Map(affixCatalog.map(a => [a.id, a]));
+        const renderSupportAffixes = row => {
+          if (selected !== 'supports' || !affixCatalog.length) return '';
+          const slots = Array.isArray(row.affixes) ? row.affixes : [{ slot: 1, id: 0, tier: 0 }, { slot: 2, id: 0, tier: 0 }, { slot: 3, id: 0, tier: 0 }];
+          return slots.map(({ slot, id, tier }) => {
+            const cur = affixById.get(id);
+            const idOptions = [`<option value="0">${text('none')}</option>`].concat(affixCatalog.map(a => {
+              const range = a.tiers.length > 1 ? `${a.tiers[0]}~${a.tiers[a.tiers.length - 1]}` : (a.tiers[0] || '');
+              return `<option value="${a.id}" ${a.id === id ? 'selected' : ''}>${esc(a.name)} (${esc(range)}) [#${a.id}]</option>`;
+            })).join('');
+            const tierOptions = cur ? cur.tiers.map((val, idx) =>
+              `<option value="${idx + 1}" ${(idx + 1) === tier ? 'selected' : ''}>T${idx + 1}: ${esc(val)}</option>`).join('')
+              : `<option value="0">-</option>`;
+            return `<label>${text('affix' + slot)} <select name="affix${slot}_id" data-affix-slot="${slot}">${idOptions}</select>` +
+              `<select name="affix${slot}_tier" ${cur ? '' : 'disabled'}>${tierOptions}</select></label>`;
+          }).join('');
+        };
         results.innerHTML = catalogForm('addItem', selected === 'items' ? namedNumber('count', 1) : selected === 'skins' ? '' : namedNumber('level', 1)) +
           table(['name', 'GDPL', 'inventory'], data.items.map(row => `<tr><td>${esc(row.name)} <small>#${row.unique_id}</small></td><td>${esc(row.gdpl || row.template_id)}</td>
             <td><form class="account-edit" data-item="${row.unique_id}">${selected === 'items' ? namedNumber('count', row.count) : ''}
               ${selected === 'weapons' || selected === 'supports' ? namedNumber('level', row.level) + namedNumber('exp', row.exp) : ''}
               ${selected === 'weapons' ? namedNumber('break', row.break) + namedNumber('evolue', row.evolue) : ''}
+              ${renderSupportAffixes(row)}
               <label><input type="checkbox" name="locked" ${row.locked ? 'checked' : ''}> ${text('locked')}</label><button>${text('save')}</button>
               ${button('remove', 'data-remove-item="' + row.unique_id + '" class="danger ghost"')}</form></td></tr>`).join(''));
+        if (selected === 'supports' && affixCatalog.length) {
+          results.querySelectorAll('select[data-affix-slot]').forEach(sel => {
+            sel.onchange = () => {
+              const slot = sel.dataset.affixSlot;
+              const tierSel = sel.form.elements[`affix${slot}_tier`];
+              const info = affixById.get(Number(sel.value));
+              if (!info) {
+                tierSel.innerHTML = '<option value="0">-</option>';
+                tierSel.disabled = true;
+              } else {
+                tierSel.innerHTML = info.tiers.map((val, idx) => `<option value="${idx + 1}" ${idx === info.tiers.length - 1 ? 'selected' : ''}>T${idx + 1}: ${esc(val)}</option>`).join('');
+                tierSel.disabled = false;
+              }
+            };
+          });
+        }
         onSubmit('[data-item]', (form, values) => write('/inventory/' + refreshFilter + '/' + form.dataset.item, 'PATCH',
           { ...values, locked: values.locked === 'on' }, null, false, refresh));
         onClick('[data-remove-item]', el => write('/inventory/' + refreshFilter + '/' + el.dataset.removeItem, 'DELETE', {}, accountText('deleteItem'), false, refresh));

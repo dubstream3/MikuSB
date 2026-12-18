@@ -87,7 +87,12 @@ public static partial class AccountAdminService
         if (misc != null) ChangeMisc(player, misc);
 
         if (changesEquipment) await RepairReferences(player);
-        if (rikiMode == "full") player.RikiManager.EnsureOwnedItemsUnlocked();
+        if (rikiMode == "full")
+        {
+            player.RikiManager.EnsureOwnedItemsUnlocked();
+            player.RikiManager.UnlockAllSupports();
+            player.RikiManager.UnlockAllSouvenirs();
+        }
         else if (rikiMode == "zero" || changesEquipment)
         {
             player.Attributes.RemoveWhere(attr => attr.Gid == AttrIds.Riki.TaskGroupId);

@@ -251,10 +251,13 @@ public class HandlerReqLogin : Handler
             $"Debug-{DateTime.Now:yyyy-MM-dd HH-mm-ss}.log");
         await player.OnEnterGame();
         player.BuildPlayerAttr();
+        var unlockedSouvenirs = player.Data.CompleteAllQuestLevels
+            ? player.RikiManager.UnlockAllSupports() + player.RikiManager.UnlockAllSouvenirs()
+            : 0;
         var purgedBannedItems = player.InventoryManager.PurgeBannedAndEmptyItems();
         if (purgedBannedItems > 0)
             Logger.Info($"Purged {purgedBannedItems} banned/empty inventory item(s) for uid={account.Uid}.");
-        if (seedInitialBootstrap || migratedBootstrap || repairedPubFurniture || seededCurrencies > 0 || recoveredVigor > 0 || purgedBannedItems > 0)
+        if (seedInitialBootstrap || migratedBootstrap || repairedPubFurniture || seededCurrencies > 0 || recoveredVigor > 0 || purgedBannedItems > 0 || unlockedSouvenirs > 0)
         {
             player.Data.InitialBootstrapSeeded = true;
             DatabaseHelper.CommitAccountState(player.Data, player.CharacterManager.CharacterData,

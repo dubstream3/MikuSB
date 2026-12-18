@@ -434,6 +434,8 @@ public class PlayerInstance(PlayerGameData data)
             attr.Val = Math.Max(attr.Val, value);
         }
         RikiManager.EnsureOwnedItemsUnlocked();
+        RikiManager.UnlockAllSupports();
+        RikiManager.UnlockAllSouvenirs();
     }
 
     private static IEnumerable<(uint Gid, uint Sid, uint Value)> BuildPermanentBaseAttrs()

@@ -36,7 +36,7 @@ public class RikiExcel : ExcelResource
             return;
         }
 
-        if (Type is not (1 or 2 or 5) || Condition is not JArray condition ||
+        if (Type is not (1 or 2 or 3 or 5 or 13) || Condition is not JArray condition ||
             condition.Count < 4 || condition.Any(x => x.Type != JTokenType.Integer))
             return;
 

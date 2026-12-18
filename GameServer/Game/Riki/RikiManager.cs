@@ -14,7 +14,7 @@ public sealed class RikiManager(PlayerInstance player) : BasePlayerManager(playe
         uint level,
         NtfSyncPlayer? sync = null)
     {
-        if (genre is not (ItemTypeEnum.TYPE_CARD or ItemTypeEnum.TYPE_WEAPON or ItemTypeEnum.TYPE_CARD_SKIN))
+        if (genre is not (ItemTypeEnum.TYPE_CARD or ItemTypeEnum.TYPE_WEAPON or ItemTypeEnum.TYPE_SUPPORT or ItemTypeEnum.TYPE_CARD_SKIN or ItemTypeEnum.TYPE_USEABLE))
         {
             return;
         }
@@ -64,7 +64,54 @@ public sealed class RikiManager(PlayerInstance player) : BasePlayerManager(playe
                 UnlockItem((ItemTypeEnum)config.Genre, config.Detail, config.Particular, config.Level, sync);
             }
         }
+
+        foreach (var support in Player.InventoryManager.InventoryData.SupportCards.Values)
+        {
+            var config = GameData.SupportCardData.FirstOrDefault(x => x.TemplateId == support.TemplateId);
+            if (config != null)
+            {
+                UnlockItem((ItemTypeEnum)config.Genre, config.Detail, config.Particular, config.Level, sync);
+            }
+        }
+
+        foreach (var item in Player.InventoryManager.InventoryData.Items.Values)
+        {
+            if (item.ItemType != ItemTypeEnum.TYPE_USEABLE)
+                continue;
+            if (GameData.OtherItemData.TryGetValue(item.TemplateId, out var config))
+            {
+                UnlockItem((ItemTypeEnum)config.Genre, config.Detail, config.Particular, config.Level, sync);
+            }
+        }
     }
+
+    /// <summary>
+    /// Unlocks all entries of the specified Riki.json Type (e.g. Type 3 = 后勤, Type 13 = 纪念信物)
+    /// for full-unlock / sandbox accounts.
+    /// </summary>
+    public int UnlockAllByType(uint rikiType, NtfSyncPlayer? sync = null)
+    {
+        var count = 0;
+        foreach (var riki in GameData.RikiData.Values)
+        {
+            if (riki.Type != rikiType)
+                continue;
+
+            var (sid, bit) = GetTaskPosition(riki.Id);
+            var mask = 1u << bit;
+            var cur = Player.Attributes.GetValue(AttrIds.Riki.TaskGroupId, sid);
+            if ((cur & mask) == 0)
+            {
+                SetBit(sid, mask, sync);
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public int UnlockAllSouvenirs(NtfSyncPlayer? sync = null) => UnlockAllByType(13, sync);
+
+    public int UnlockAllSupports(NtfSyncPlayer? sync = null) => UnlockAllByType(3, sync);
 
     private void SetBit(uint rikiId, NtfSyncPlayer? sync)
     {
